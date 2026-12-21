@@ -17,9 +17,15 @@ from pypdf import PdfReader
 from werkzeug.security import check_password_hash
 
 from discovery import (
+<<<<<<< HEAD
     CATALOG_FILE, CATALOG_SOURCE, MIRROR_PROGRESS_FILE, OPEN_ALIASES, PRIVATE_DIRECTORY, PRIVATE_PROGRESS_FILE,
     PRIVATE_TUTORIAL_DIRECTORY, PROGRESS_FILE, catalog_entries, coverage_rows, coverage_summary,
-    private_pdf_ids, private_tutorial_ids, read_json, statement_directory, tutorial_directory,
+    private_pdf_ids, private_tutorial_ids, read_json,
+=======
+    CATALOG_FILE, CATALOG_SOURCE, MIRROR_PROGRESS_FILE, OPEN_ALIASES, STATEMENT_DIRECTORY, PRIVATE_PROGRESS_FILE,
+    TUTORIAL_DIRECTORY, PROGRESS_FILE, catalog_entries, coverage_rows, coverage_summary,
+    statement_pdf_ids, tutorial_pdf_ids, read_json,
+>>>>>>> 3abc7b5 (init)
 )
 
 ROOT = Path(__file__).resolve().parent
@@ -363,10 +369,10 @@ def create_app(data_dir=None):
 
     @app.get("/admin/private-pdfs/<contest_id>")
     @app.get("/admin/statements/<contest_id>")
-    def private_pdf(contest_id):
+    def statement_pdf(contest_id):
         if not ID_PATTERN.fullmatch(contest_id):
             abort(404)
-        path = statement_directory(data) / f"{contest_id}.pdf"
+        path = data / STATEMENT_DIRECTORY / f"{contest_id}.pdf"
         if not path.is_file() or path.resolve() != path:
             abort(404)
         return send_file(path, mimetype="application/pdf", download_name=f"{contest_id}.pdf",
@@ -375,10 +381,10 @@ def create_app(data_dir=None):
 
     @app.get("/admin/private-tutorials/<contest_id>")
     @app.get("/admin/tutorials/<contest_id>")
-    def private_tutorial(contest_id):
+    def tutorial_pdf(contest_id):
         if not ID_PATTERN.fullmatch(contest_id):
             abort(404)
-        path = tutorial_directory(data) / f"{contest_id}.pdf"
+        path = data / TUTORIAL_DIRECTORY / f"{contest_id}.pdf"
         if not path.is_file() or path.resolve() != path:
             abort(404)
         return send_file(path, mimetype="application/pdf", download_name=f"{contest_id}-tutorial.pdf",
@@ -392,13 +398,13 @@ def create_app(data_dir=None):
             local = [dict(row) for row in db.execute("SELECT * FROM contests")
                      if (data / row["path"]).is_file() and not (data / row["path"]).is_relative_to(tutorial_directory(data))]
         rows = coverage_rows(catalog["contests"], local)
-        saved = private_pdf_ids(data)
-        tutorials = private_tutorial_ids(data)
+        saved = statement_pdf_ids(data)
+        tutorials = tutorial_pdf_ids(data)
         for row in rows:
             if row["id"] in saved:
                 row["private_copy"] = True
             if row["id"] in tutorials:
-                row["private_tutorial"] = True
+                row["tutorial_pdf"] = True
         rows.sort(key=lambda row: (-(row["year"] or 0), row["title"].casefold(), row["id"]))
         years = sorted({row["year"] for row in rows if row["year"]}, reverse=True)
         for row in rows:
@@ -413,9 +419,9 @@ def create_app(data_dir=None):
         catalog = read_json(data, CATALOG_FILE, {"contests": []})
         with database() as db:
             local = [public(row) for row in db.execute("SELECT * FROM contests")
-                     if (data / row["path"]).is_file() and not (data / row["path"]).is_relative_to(tutorial_directory(data))]
-        statements = private_pdf_ids(data)
-        tutorials = private_tutorial_ids(data)
+                     if (data / row["path"]).is_file()]
+        statements = statement_pdf_ids(data)
+        tutorials = tutorial_pdf_ids(data)
         editions = catalog["contests"]
         entries = {row["id"]: row for row in catalog_entries(editions, local)}
         for row in editions:
@@ -424,9 +430,9 @@ def create_app(data_dir=None):
                 alias = OPEN_ALIASES.get(contest_id)
                 if alias in entries:
                     if contest_id in statements:
-                        entries[alias]["statement_url"] = url_for("private_pdf", contest_id=contest_id)
+                        entries[alias]["statement_url"] = url_for("statement_pdf", contest_id=contest_id)
                     if contest_id in tutorials:
-                        entries[alias]["tutorial_url"] = url_for("private_tutorial", contest_id=contest_id)
+                        entries[alias]["tutorial_url"] = url_for("tutorial_pdf", contest_id=contest_id)
                     continue
                 if contest_id in entries:
                     continue
@@ -439,12 +445,9 @@ def create_app(data_dir=None):
             elif entry.get("attribution"):
                 entry["source_pdf_url"] = entry["attribution"]["url"]
             if contest_id in statements:
-                entry["statement_url"] = url_for("private_pdf", contest_id=contest_id)
+                entry["statement_url"] = url_for("statement_pdf", contest_id=contest_id)
             if contest_id in tutorials:
-                marker = tutorial_directory(data) / f"{contest_id}.reclassified"
-                if contest_id not in statements and not entry.get("filename") and marker.is_file():
-                    entry.pop("pdf_url", None)
-                entry["tutorial_url"] = url_for("private_tutorial", contest_id=contest_id)
+                entry["tutorial_url"] = url_for("tutorial_pdf", contest_id=contest_id)
         return list(entries.values())
 
     @app.get("/api/contests")

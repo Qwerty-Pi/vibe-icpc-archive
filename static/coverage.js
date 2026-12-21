@@ -104,7 +104,7 @@ function render() {
     (!year || String(row.year || "") === year) &&
     (!tier || row.region === tier) &&
     (!area || regionName(row) === area) &&
-    (!status || (status === "Saved statement" ? row.private_copy : status === "Saved tutorial" ? row.private_tutorial : row.pdf_status === status)) &&
+    (!status || (status === "Saved statement" ? row.private_copy : status === "Saved tutorial" ? row.tutorial_pdf : row.pdf_status === status)) &&
     (!query || [row.title, row.id, row.area].some((value) => (value || "").toLowerCase().includes(query)))
   );
   if (year && !status && $("coverage-gaps").checked) {
@@ -137,7 +137,7 @@ function render() {
     const url = item.local_id ? `/api/contests/${encodeURIComponent(item.local_id)}/pdf` : item.pdf_url;
     pdf.append(url ? link(item.pdf_status, url) : tag("span", item.pdf_status));
     if (item.private_copy) pdf.append(tag("br"), link("Download statement", `/admin/statements/${encodeURIComponent(item.id)}?download=1`));
-    if (item.private_tutorial) pdf.append(tag("br"), link("Download tutorial", `/admin/tutorials/${encodeURIComponent(item.id)}`));
+    if (item.tutorial_pdf) pdf.append(tag("br"), link("Download tutorial", `/admin/tutorials/${encodeURIComponent(item.id)}`));
     if (!url && item.problem_source) pdf.append(tag("br"), link("Other problem source", item.problem_source));
     const existence = tag("td", item.existence);
     if (item.unconfirmed_details?.length) existence.append(tag("small", "Unconfirmed: " + item.unconfirmed_details.join(", ")));

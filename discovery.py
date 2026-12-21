@@ -7,8 +7,8 @@ CATALOG_FILE = ".contest-catalogue.json"
 PROGRESS_FILE = ".contest-discovery-progress.json"
 MIRROR_PROGRESS_FILE = ".contest-mirror-progress.json"
 PRIVATE_PROGRESS_FILE = ".contest-private-progress.json"
-PRIVATE_DIRECTORY = ".private-pdfs"
-PRIVATE_TUTORIAL_DIRECTORY = ".private-tutorials"
+STATEMENT_DIRECTORY = "statement"
+TUTORIAL_DIRECTORY = "tutorial"
 CATALOG_SOURCE = "https://icpc-contest-archive.github.io/contests/"
 TIERS = {
     "world-finals": "World Finals",
@@ -69,21 +69,11 @@ def catalog_entries(discovered, local):
     return list(by_id.values())
 
 
-def statement_directory(data):
-    nested = data / "statement" / PRIVATE_DIRECTORY
-    return nested if nested.is_dir() else data / PRIVATE_DIRECTORY
-
-
-def tutorial_directory(data):
-    named = data / "tutorial"
-    return named if named.is_dir() else data / PRIVATE_TUTORIAL_DIRECTORY
-
-
-def private_pdf_ids(data):
-    return {path.stem for path in statement_directory(data).glob("*.pdf")
+def statement_pdf_ids(data):
+    return {path.stem for path in (data / STATEMENT_DIRECTORY).glob("*.pdf")
             if path.is_file() and path.resolve() == path}
 
 
-def private_tutorial_ids(data):
-    return {path.stem for path in tutorial_directory(data).glob("*.pdf")
+def tutorial_pdf_ids(data):
+    return {path.stem for path in (data / TUTORIAL_DIRECTORY).glob("*.pdf")
             if path.is_file() and path.resolve() == path}
