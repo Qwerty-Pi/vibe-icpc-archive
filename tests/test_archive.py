@@ -117,7 +117,7 @@ class ArchiveTests(unittest.TestCase):
         public = {row["id"]: row for row in self.client.get("/api/contests").json}
         self.assertEqual(set(public), {"nwerc-2025", "euc-2025"})
         self.assertNotIn("pdf_url", public["nwerc-2025"])
-        self.assertEqual(public["euc-2025"]["region"], "Super-regional")
+        self.assertEqual(public["euc-2025"]["region"], "regional-finals")
         self.assertEqual(self.client.get("/api/contests/euc-2025").json["pdf_url"], "https://example.org/euc.pdf")
         coverage_data = self.client.get("/admin/api/coverage").json
         self.assertEqual(coverage_data["years"], [2025, 2005])
@@ -178,7 +178,7 @@ class ArchiveTests(unittest.TestCase):
         contest, = self.client.get("/api/contests").get_json()
         self.assertEqual(contest["id"], "nwerc-2025")
         self.assertIn("Northwestern Europe", contest["title"])
-        self.assertEqual(contest["region"], "Regional")
+        self.assertEqual(contest["region"], "regional")
         self.assertEqual(contest["attribution"]["license"], "CC BY-SA 4.0")
         self.assertEqual(contest["attribution"]["url"], "https://2025.nwerc.eu/problem-set.pdf")
 

@@ -87,7 +87,7 @@ function renderLog(id, records) {
 }
 
 function chooseOptions(control, labels, first, before) {
-  const options = labels.map((value) => new Option(value, value));
+  const options = labels.map((value) => new Option(coverage?.level_labels?.[value] || value, value));
   if (first) options.unshift(new Option(first, ""));
   control.replaceChildren(...options);
   if (before !== undefined && (before === "" || labels.map(String).includes(before))) control.value = before;
@@ -141,7 +141,7 @@ function render() {
     if (!url && item.problem_source) pdf.append(tag("br"), link("Other problem source", item.problem_source));
     const existence = tag("td", item.existence);
     if (item.unconfirmed_details?.length) existence.append(tag("small", "Unconfirmed: " + item.unconfirmed_details.join(", ")));
-    row.append(title, tag("td", item.region || "—"), tag("td", item.area || "—"), existence, pdf);
+    row.append(title, tag("td", coverage.level_labels[item.region] || "Practice"), tag("td", item.area || "—"), existence, pdf);
     return row;
   }));
 }
@@ -230,8 +230,8 @@ async function refresh() {
         const latest = coverage.rows.find((row) => row.year && row.existence === "Documented");
         chooseOptions(year, coverage.years, "All years", year.options.length ? year.value : String(latest?.year || coverage.years[0]));
       }
-      chooseOptions($("coverage-tier"), coverage.tiers, "All tiers", $("coverage-tier").value);
-      chooseOptions($("matrix-tier"), coverage.tiers, "All tiers", $("matrix-tier").value);
+      chooseOptions($("coverage-tier"), coverage.tiers, "All levels", $("coverage-tier").value);
+      chooseOptions($("matrix-tier"), coverage.tiers, "All levels", $("matrix-tier").value);
       chooseOptions($("coverage-area"), coverage.areas, "All regions", $("coverage-area").value);
       renderMatrix();
       loaded = true;

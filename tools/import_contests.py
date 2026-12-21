@@ -19,7 +19,7 @@ from urllib.parse import quote, unquote, urljoin, urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from discovery import CATALOG_FILE, CATALOG_SOURCE, PROGRESS_FILE, TIERS, read_json  # noqa: E402
+from discovery import CATALOG_FILE, CATALOG_SOURCE, PROGRESS_FILE, level_key, read_json  # noqa: E402
 
 OFFICIAL_PDFS = {
     "wf-2024": "https://scoreboard.icpc.global/2024/problemset.pdf",
@@ -97,7 +97,7 @@ def normalise(snapshot):
     seen = set()
     for key, group in sorted(snapshot["series"].items()):
         series = group["series"]
-        tier = TIERS.get(series["tier"], "Other")
+        tier = level_key(series.get("tier"))
         label = " ".join((series.get("name") or key.replace("-", " ").title()).split())
         label = re.sub(r"^(?:ACM(?:\s*[-/]?\s*ICPC)?|ICPC)\s+(?:Programming Contest\s+)?", "", label, flags=re.I)
         label = f"ICPC {label}"

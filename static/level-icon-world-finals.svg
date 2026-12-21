@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+   width="256mm"
+   height="256mm"
+   viewBox="0 0 256 256"
+   version="1.1"
+   id="svg5"
+   inkscape:version="1.2.2 (b0a8486541, 2022-12-01)"
+   sodipodi:docname="icon-world-finals.svg"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <sodipodi:namedview
+     id="namedview7"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:document-units="mm"
+     showgrid="false"
+     inkscape:zoom="0.64"
+     inkscape:cx="425.78125"
+     inkscape:cy="434.375"
+     inkscape:window-width="1908"
+     inkscape:window-height="1095"
+     inkscape:window-x="0"
+     inkscape:window-y="0"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="layer1" />
+  <defs
+     id="defs2" />
+  <g
+     inkscape:label="Layer 1"
+     inkscape:groupmode="layer"
+     id="layer1">
+    <g
+       id="g1435"
+       transform="matrix(1.5059972,0,0,1.3251848,-58.419761,-42.794383)"
+       style="stroke-width:1.00021;stroke-dasharray:none">
+      <path
+         sodipodi:type="star"
+         style="stroke:none;stroke-width:1.89057;stroke-dasharray:none"
+         id="path394"
+         inkscape:flatsided="false"
+         sodipodi:sides="5"
+         sodipodi:cx="93.214508"
+         sodipodi:cy="67.408096"
+         sodipodi:r1="50.241837"
+         sodipodi:r2="25.082083"
+         sodipodi:arg1="0.95391468"
+         sodipodi:arg2="1.5822332"
+         inkscape:rounded="0"
+         inkscape:randomized="0"
+         d="M 122.27913,108.38968 92.927654,92.488539 63.22017,107.7142 69.272947,74.885565 45.612367,51.337056 78.704664,46.948983 93.789106,17.169546 l 14.399384,30.116655 32.98328,5.143804 -24.19299,23.001189 z"
+         inkscape:transform-center-x="-0.28377742"
+         inkscape:transform-center-y="-2.3079779"
+         transform="matrix(0.51729406,0,0,0.54107738,73.696972,42.021259)" />
+      <g
+         id="g1370"
+         transform="translate(0.29232605,32.533475)"
+         style="stroke-width:1.00021;stroke-dasharray:none">
+        <path
+           style="stroke:none;stroke-width:1.00021;stroke-dasharray:none"
+           d="M 121.13976,71.485251 83.4287,92.863361 v 18.371889 l 37.77648,-21.415197 z"
+           id="path1355" />
+        <path
+           style="stroke:none;stroke-width:1.00021;stroke-dasharray:none"
+           d="m 120.73696,71.588604 37.71107,21.37811 V 111.3386 L 120.67154,89.923406 Z"
+           id="path1366" />
+      </g>
+      <g
+         id="g1370-3"
+         transform="translate(0.37694434,61.559883)"
+         style="stroke-width:1.00021;stroke-dasharray:none">
+        <path
+           style="stroke:none;stroke-width:1.00021;stroke-dasharray:none"
+           d="M 121.13976,71.485251 83.4287,92.863361 v 18.371889 l 37.77648,-21.415197 z"
+           id="path1355-6" />
+        <path
+           style="stroke:none;stroke-width:1.00021;stroke-dasharray:none"
+           d="m 120.73696,71.588604 37.71107,21.37811 V 111.3386 L 120.67154,89.923406 Z"
+           id="path1366-7" />
+      </g>
+      <g
+         id="g1370-5"
+         transform="translate(0.37694433,94.592726)"
+         style="stroke-width:1.00021;stroke-dasharray:none">
+        <path
+           style="stroke:none;stroke-width:1.00021;stroke-dasharray:none"
+           d="M 121.13976,71.485251 83.4287,92.863361 v 18.371889 l 37.77648,-21.415197 z"
+           id="path1355-3" />
+        <path
+           style="stroke:none;stroke-width:1.00021;stroke-dasharray:none"
+           d="m 120.73696,71.588604 37.71107,21.37811 V 111.3386 L 120.67154,89.923406 Z"
+           id="path1366-5" />
+      </g>
+    </g>
+  </g>
+</svg>

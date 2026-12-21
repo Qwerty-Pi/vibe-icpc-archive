@@ -19,11 +19,11 @@ from werkzeug.security import check_password_hash
 from discovery import (
     CATALOG_FILE, CATALOG_SOURCE, MIRROR_PROGRESS_FILE, OPEN_ALIASES, PRIVATE_PROGRESS_FILE, STATEMENT_DIRECTORIES,
     TUTORIAL_DIRECTORIES, PROGRESS_FILE, catalog_entries, coverage_rows, coverage_summary,
-    read_json, saved_files, statement_pdf_ids, tutorial_pdf_ids,
+    LEVEL_LABELS, level_key, read_json, saved_files, statement_pdf_ids, tutorial_pdf_ids,
 )
 
 ROOT = Path(__file__).resolve().parent
-REGIONS = ("World Finals", "Super-regional", "Regional", "Subregional", "Practice", "Other")
+REGIONS = LEVEL_LABELS
 ID_PATTERN = re.compile(r"[a-z0-9]+(?:[-_][a-z0-9]+)*")
 YEAR_PATTERN = re.compile(r"\b(?:19|20)\d{2}\b")
 FILE_LIMIT = 25 * 1024 * 1024
@@ -105,13 +105,17 @@ def inspect_pdf(stream, filename):
 
     year = YEAR_PATTERN.search(f"{title} {filename_title} {cover[:600]}")
     if re.search(r"world finals", title, re.I):
-        region = "World Finals"
+        region = "world-finals"
     elif re.search(r"practice|training", title, re.I):
-        region = "Practice"
+        region = "practice"
+    elif re.search(r"regional finals|championship", title, re.I):
+        region = "regional-finals"
+    elif re.search(r"subregional", title, re.I):
+        region = "subregional"
     elif re.search(r"regional|qualifier", title, re.I):
-        region = "Regional"
+        region = "regional"
     else:
-        region = "Other"
+        region = "practice"
     return {"title": title[:140], "id": slug(title), "year": year[0] if year else "",
             "region": region, "pages": pages, "source": source}
 
@@ -122,15 +126,13 @@ def validate(fields):
     contest_id = str(fields.get("id") or "").strip().lower()
     title = str(fields.get("title") or "").strip()
     year = str(fields.get("year") or "").strip()
-    region = str(fields.get("region") or "Other")
+    region = level_key(fields.get("region"))
     if len(contest_id) > 80 or not ID_PATTERN.fullmatch(contest_id):
         raise Invalid("Use up to 80 lowercase letters, numbers, hyphens or underscores for the ID.")
     if not title or len(title) > 140:
         raise Invalid("Enter a title of up to 140 characters.")
     if year and not YEAR_PATTERN.fullmatch(year):
         raise Invalid("Enter a four-digit year between 1900 and 2099.")
-    if region not in REGIONS:
-        raise Invalid("Choose a contest type.")
     return contest_id, title, int(year) if year else None, region
 
 
@@ -176,6 +178,10 @@ def create_app(data_dir=None):
             sample INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         )""")
         db.execute("CREATE TABLE IF NOT EXISTS imported (path TEXT PRIMARY KEY)")
+        for row in db.execute("SELECT DISTINCT region FROM contests").fetchall():
+            key = level_key(row["region"])
+            if key != row["region"]:
+                db.execute("UPDATE contests SET region = ? WHERE region = ?", (key, row["region"]))
 
     def licensed_source(relative):
         if relative in open_contests:
@@ -232,7 +238,7 @@ def create_app(data_dir=None):
                     (id, title, year, region, path, filename, pages, sample)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
                     (contest_id, inferred["title"], int(inferred["year"]) if inferred["year"] else None,
-                     inferred["region"], relative, path.name, inferred["pages"],
+                     level_key(inferred["region"]), relative, path.name, inferred["pages"],
                      int(relative.startswith("examples/"))))
 
     def get_contest(db, contest_id):
@@ -359,6 +365,10 @@ def create_app(data_dir=None):
     def coverage():
         return render_template("coverage.html", source=CATALOG_SOURCE)
 
+    @app.get("/styling")
+    def styling():
+        return render_template("styling.html")
+    
     @app.get("/admin/api/coverage/progress")
     def coverage_progress():
         scan = read_json(data, PROGRESS_FILE, {"state": "Not started", "events": []})
@@ -407,10 +417,10 @@ def create_app(data_dir=None):
         rows.sort(key=lambda row: (-(row["year"] or 0), row["title"].casefold(), row["id"]))
         years = sorted({row["year"] for row in rows if row["year"]}, reverse=True)
         for row in rows:
-            if not row.get("area") and row["region"] == "World Finals":
+            if not row.get("area") and row["region"] == "world-finals":
                 row["area"] = "International"
         areas = sorted({row.get("area") or "Unassigned" for row in rows})
-        return jsonify(rows=rows, years=years, areas=areas, tiers=REGIONS, series=catalog["series"],
+        return jsonify(rows=rows, years=years, areas=areas, tiers=list(REGIONS), level_labels=LEVEL_LABELS, series=catalog["series"],
                        summary=coverage_summary(rows), private_count=len(saved), tutorial_count=len(tutorials))
 
     def archive_entries():

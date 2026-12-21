@@ -2,17 +2,167 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f8f7f3">
-  <title>ICPC Archive · Contest Problemsets</title>
+  <title>ICPC </title>
   {% if can_manage %}<meta name="archive-csrf" content="{{ csrf_token }}">{% endif %}
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <script src="{{ url_for('static', filename='archive.js') }}" defer></script>
+
+
+<!-- google icons. can I just call it once? -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=settings" />
+
+<!-- ubuntu font -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,200..900;1,200..900&family=Ubuntu:ital,wght@0,300;0,400;0,500;0,700;1,300;1,400;1,500;1,700&display=swap" rel="stylesheet">
+
+<style>
+    /* from general-wiki */
+    :root {
+        --text-color: #cccccc;
+        --background-color: #95d8f5; /* we use a sky colour coz why not? life is boring and we need touch grass and sky */
+        --selection-color: #b02afd60;
+        --light-green: #56cf38;
+        --dark-green: #17773e;
+        --yellow: #fcba03;
+        --red: #f03e16;
+        --purple: #7011d6;
+        --invert-light: 0.917;
+        --invert-dark: 0.2;
+        --font-family: 'Ubuntu', sans-serif;
+    }
+
+    header {
+        height: 4em;
+        margin: 0.5em;
+        display: flex;
+        flex-direction: row;
+    }
+
+    footer {
+        margin: 1em;
+    }
+
+    header img {
+        max-height: 100%;
+    }
+    
+    body {
+        font-family: var(--font-family);
+        font-weight: 400;
+        background-color: color-mix(in srgb, transparent 50%, var(--background-color) 50%);
+    }
+
+    body ::selection {
+        background-color: var(--selection-color);
+    }
+
+    main {
+        margin: 1.5em;
+    }
+
+    .url-link {
+        display: flex;
+        align-items: center;
+        text-align: center;
+    }
+
+    .contest-id {
+        text-align: center;
+    }
+
+    #contest-table th, td {
+        white-space: nowrap;
+        text-align: center;
+    }
+
+    #contest-table {
+        width: 100%;
+    }
+
+    .level-icon {
+        height: 2em;
+    }
+
+    .level-badge {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        white-space: nowrap;
+        justify-content: left;
+    }
+
+    .level-text {
+        font-weight: 400;
+    }
+
+    footer {
+        /* */
+    }
+</style>
+
 </head>
+
 <body data-can-manage="{{ 'true' if can_manage else 'false' }}">
-  <header class="header">
+    <header>
+        <a href="/"><img src="{{ url_for('static', filename='logo.png')}}"></a>
+        {% if can_manage %}
+
+        {% else %}
+            <a class="url-link" href="{{ url_for('admin') }}">
+                <span class="material-symbols-outlined">
+                    settings
+                </span>
+            </a>
+
+        {% endif %}
+    </header>
+    <main>
+        <h2>Contests</h2>
+        
+        <!-- slop -->
+        <section class="catalog" id="problemsets" aria-labelledby="catalog-title">
+            <span style="display: none" class="collection-total" id="collection-total"></span>
+        <div class="toolbar">
+            <label class="search"><i class="icon magnify" aria-hidden="true"></i><input id="search" type="search" placeholder="Search titles or contest IDs…"></label>
+            <div class="filter-group">
+                <select id="year">
+                    <option value="">All years</option>
+                </select>
+                <select id="region" aria-label="Filter by level">
+                    <option value="">All levels</option>
+                    {% for region, label in regions.items() %}
+                        <option value="{{ region }}">{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+        <p style="display: none" id="archive-status" class="archive-status" role="status">Loading problemsets…</p>
+        <nav id="catalog-pages" class="catalog-pages" aria-label="Problemset pages" hidden></nav>
+
+        <table id="contest-table">
+            <thead>
+                <tr>
+                    <th>Year</th>
+                    <th>ID</th>
+                    <th>Contest</th>
+                    <th>Region</th>
+                    <th>Level</th>
+                    <th>Statement</th>
+                </tr>
+            </thead>
+            <tbody id="contest-rows">
+                <!-- populated with JS -->
+            </tbody>
+        </table>
+    </section>
+
+    </main>
+  <!-- <header class="header">
     <div class="frame header-inner">
-      <a class="brand" href="/" aria-label="ICPC Archive home"><span class="brand-mark" aria-hidden="true">⌘</span>ICPC <span>Archive</span></a>
+      <a class="brand" href="/">ICPC Archive</a>
       <a class="nav-current" href="#problemsets">Problemsets</a>
       {% if can_manage %}
       <div class="header-actions">
@@ -28,43 +178,10 @@
       <a class="button secondary" href="{{ url_for('admin') }}">Admin</a>
       {% endif %}
     </div>
-  </header>
+  </header> -->
   <main class="frame">
-    <section class="hero" aria-labelledby="hero-title">
-      <div class="hero-copy">
-        <p class="eyebrow"><span></span> COMPETITIVE PROGRAMMING LIBRARY</p>
-        <h1 id="hero-title">ICPC Problemset<br><em>Archive.</em></h1>
-        <p class="intro">{{ 'Browse, collect, and manage' if can_manage else 'Browse and download' }} contest problemsets from the International Collegiate Programming Contest.</p>
-        <a class="button dark" href="#problemsets">Browse problemsets <i class="icon down" aria-hidden="true"></i></a>
-      </div>
-      <figure class="hero-art">
-        <img src="{{ url_for('static', filename='cover.webp') }}" alt="An ICPC problem booklet on a red grid">
-      </figure>
-    </section>
-    <section class="catalog" id="problemsets" aria-labelledby="catalog-title">
-      <div class="section-head">
-        <div><h2 id="catalog-title">Contests</h2>{% if can_manage %}<p>Find a contest, open its problemset, or add one to the archive.</p>{% endif %}</div>
-        <span class="collection-total" id="collection-total"></span>
-      </div>
-      <div class="toolbar">
-        <label class="search"><i class="icon magnify" aria-hidden="true"></i><input id="search" type="search" placeholder="Search titles or contest IDs…" aria-label="Search titles or contest IDs"></label>
-        <div class="filter-group">
-          <select id="year" aria-label="Filter by year"><option value="">All years</option></select>
-          <select id="region" aria-label="Filter by contest type"><option value="">All types</option>{% for region in regions %}<option>{{ region }}</option>{% endfor %}</select>
-        </div>
-      </div>
-      <p id="archive-status" class="archive-status" role="status">Loading problemsets…</p>
-      <div class="coverage-table-wrap archive-list-wrap">
-        <table class="coverage-table archive-table">
-          <thead><tr><th scope="col">Year</th><th scope="col">Contest</th><th scope="col">Type</th><th scope="col">Super-region</th><th scope="col">Problemset</th>{% if can_manage %}<th scope="col">Actions</th>{% endif %}</tr></thead>
-          <tbody id="contest-rows"></tbody>
-        </table>
-      </div>
-      <nav id="catalog-pages" class="catalog-pages" aria-label="Problemset pages" hidden></nav>
-      <noscript>Enable JavaScript to browse and manage this archive.</noscript>
-    </section>
   </main>
-  <footer class="frame footer"><a class="brand" href="/"><span class="brand-mark" aria-hidden="true">⌘</span>ICPC <span>Archive</span></a><span>Contest problemset library</span></footer>
+  <footer>Meh this is a footer. All files are for educational purposes. -- QwertyPi, Dec 2026</footer>
 
   <dialog id="modal" aria-labelledby="modal-title">
     <div class="modal-shell">
@@ -79,7 +196,7 @@
       <label class="field wide">Contest title<input name="title" required maxlength="140" placeholder="e.g. 2024 ICPC World Finals"></label>
       <label class="field wide">Contest ID<input name="id" required maxlength="80" pattern="[a-z0-9]+((_|-)[a-z0-9]+)*" placeholder="e.g. 2024-icpc-world-finals"><small>Lowercase letters, digits, hyphens, or underscores.</small></label>
       <label class="field">Year<input name="year" type="number" min="1900" max="2099" placeholder="Optional"></label>
-      <label class="field">Contest type<select name="region">{% for region in regions %}<option>{{ region }}</option>{% endfor %}</select></label>
+      <label class="field">Contest level<select name="region">{% for region, label in regions.items() %}<option value="{{ region }}">{{ label }}</option>{% endfor %}</select></label>
     </div>
   </template>
   {% endif %}

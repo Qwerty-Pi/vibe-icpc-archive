@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ICPC </title>
+  {% if can_manage %}<meta name="archive-csrf" content="{{ csrf_token }}">{% endif %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='archive.js') }}" defer></script>
+
+
+<!-- google icons. can I just call it once? -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=settings" />
+
+<!-- ubuntu font -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,200..900;1,200..900&family=Ubuntu:ital,wght@0,300;0,400;0,500;0,700;1,300;1,400;1,500;1,700&display=swap" rel="stylesheet">
+
+<style>
+    /* from general-wiki */
+    :root {
+        --text-color: #cccccc;
+        --background-color: #95d8f5; /* we use a sky colour coz why not? life is boring and we need touch grass and sky */
+        --selection-color: #b02afd60;
+        --light-green: #56cf38;
+        --dark-green: #17773e;
+        --yellow: #fcba03;
+        --red: #f03e16;
+        --purple: #7011d6;
+        --invert-light: 0.917;
+        --invert-dark: 0.2;
+        --font-family: 'Ubuntu', sans-serif;
+    }
+
+    header {
+        height: 4em;
+        margin: 0.5em;
+        display: flex;
+        flex-direction: row;
+    }
+
+    footer {
+        margin: 1em;
+    }
+
+    header img {
+        max-height: 100%;
+    }
+    
+    body {
+        font-family: var(--font-family);
+        font-weight: 200;
+        background-color: color-mix(in srgb, transparent 50%, var(--background-color) 50%);
+    }
+
+    body ::selection {
+        background-color: var(--selection-color);
+    }
+
+    main {
+        margin: 1.5em;
+    }
+
+    .url-link {
+        display: flex;
+        align-items: center;
+        text-align: center;
+    }
+
+    .contest-table th, td {
+        text-align: center;
+        white-space: nowrap;
+    }
+
+    .contest-table {
+        width: 100%;
+    }
+
+    .level-icon {
+        height: 2em;
+    }
+
+    .level-badge {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        white-space: nowrap;
+    }
+
+    .level-text {
+        font-weight: 400;
+    }
+
+    footer {
+        /* */
+    }
+</style>
+
+<main>
+    <h2>Levels</h2>
+    <div>
+        {% set levels = [
+            'world-finals',
+            'regional-finals',
+            'regional',
+            'subregional',
+            'practice'
+        ] %}
+
+        {% for level in levels: %}
+            {% include 'level_badge.html' %}
+        {% endfor %}
+    </div>
+</main>
+</body>
+</html>

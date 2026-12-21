@@ -12,6 +12,7 @@ const year = $("#year");
 const region = $("#region");
 const status = $("#archive-status");
 const canManage = document.body.dataset.canManage === "true";
+const imageDir = "/static/";
 let contests = [];
 let page = 1;
 const pageSize = 30;
@@ -39,6 +40,36 @@ function link(label, className, href) {
   return item;
 }
 
+function image(className, src) {
+    const item = element("img", className);
+    item.src = imageDir + src;
+    return item;
+}
+
+/*
+    levels classification of contests.
+    we treat everything below subregional
+    as practice contest.
+*/
+const LevelLabels = {
+    "world-finals": "World Finals",
+    "regional-finals": "Regional Finals",
+    "regional": "Regional",
+    "subregional": "Subregional",
+    "practice": "Practice"
+};
+
+function levelBadge(level) {
+    if (!Object.hasOwn(LevelLabels, level)) {
+        level = "practice";
+    }
+    const badge = element("div", "level-badge");
+    const icon = image("level-icon", `level-icon-${level}.svg`);
+    const label = element("span", "level-text", LevelLabels[level]);
+    badge.append(icon, label);
+    return badge;
+}
+
 function hasStatement(contest) {
   return contest.filename || contest.statement_url || contest.pdf_url;
 }
@@ -48,7 +79,7 @@ function pdfURL(contest) {
 }
 
 function pdfLink(contest, className) {
-  const item = link("View PDF ↗", className, pdfURL(contest));
+  const item = link("PDF ↗", className, pdfURL(contest));
   item.target = "_blank";
   item.rel = "noopener";
   return item;
@@ -78,15 +109,15 @@ function notify(message) {
 }
 
 function contestRow(contest) {
-  const row = element("tr", "admin-contest-row");
-  const yearCell = element("td", "admin-year", contest.year || "—");
-  const titleCell = element("td", "admin-title-cell");
+  const row = element("tr", "contest-row");
+  const yearCell = element("td", "", contest.year || "—");
+  const titleCell = element("td", "");
   const title = button(contest.title, "admin-title-button", () => showDetails(contest));
-  titleCell.append(title, element("small", "", contest.id));
-  const typeCell = element("td");
-  const type = element("span", "tag", contest.region);
-  type.dataset.type = contest.region;
-  typeCell.append(type);
+  titleCell.append(title);
+  const idCell = element("td", "contest-id");
+  idCell.append(element("span", "", contest.id));
+  const levelCell = element("td");
+  levelCell.append(levelBadge(contest.region));
   const areaCell = element("td", "", contest.area || "—");
   const pdfCell = element("td");
   if (hasStatement(contest)) pdfCell.append(pdfLink(contest, "pdf-link"));
@@ -94,7 +125,7 @@ function contestRow(contest) {
     if (pdfCell.childNodes.length) pdfCell.append(element("br"));
     pdfCell.append(link("Download tutorial", "pdf-link", contest.tutorial_url));
   }
-  row.append(yearCell, titleCell, typeCell, areaCell, pdfCell);
+  row.append(yearCell, idCell, titleCell, areaCell, levelCell, pdfCell);
   if (canManage) {
     const cell = element("td", "admin-actions");
     cell.append(contest.filename ? contestMenu(contest)
@@ -131,7 +162,7 @@ function render() {
   const matches = contests.filter((contest) =>
     (!year.value || String(contest.year) === year.value) &&
     (!region.value || contest.region === region.value) &&
-    (!query || [contest.title, contest.id, contest.filename, contest.region, contest.area]
+    (!query || [contest.title, contest.id, contest.filename, contest.region, LevelLabels[contest.region], contest.area]
       .some((value) => (value || "").toLowerCase().includes(query)))
   );
   matches.sort((left, right) => {
@@ -260,7 +291,7 @@ function showDetails(contest) {
   const list = element("dl", "details");
   for (const [name, value] of [
     ["Contest ID", contest.id], ["Year", contest.year || "Unspecified"],
-    ["Contest type", contest.region], ["Super-region", contest.area],
+    ["Contest level", LevelLabels[contest.region] || LevelLabels.practice], ["Super-region", contest.area],
     ["PDF", contest.filename], ["Pages", contest.pages]
   ]) {
     if (value) list.append(element("dt", "", name), element("dd", "", value));

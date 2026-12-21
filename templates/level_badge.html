@@ -1,0 +1,13 @@
+{% set labels = {
+    'world-finals': 'World Finals',
+    'regional-finals': 'Regional Finals',
+    'regional': 'Regional',
+    'subregional': 'Subregional',
+    'practice': 'Practice'
+} %}
+
+{% set level = level if level in labels else "practice" %}
+<div class="level-badge">
+    <img class="level-icon" src="{{ url_for('static', filename='level-icon-' + level + '.svg')}}">
+    <span class="level-text">{{ labels[level] }}</span>
+</div>

@@ -12,7 +12,6 @@ button{color:inherit}
 button:disabled{opacity:.55;cursor:wait}
 :focus-visible{outline:2px solid var(--red);outline-offset:3px}
 [hidden]{display:none!important}
-h1,h2,h3,p,figure{margin:0}
 .frame{width:min(1232px,calc(100% - 96px));margin-inline:auto}
 .header{border-bottom:1px solid var(--line)}
 .header-inner{height:74px;display:flex;align-items:center;justify-content:space-between;position:relative;gap:24px}
@@ -28,7 +27,6 @@ h1,h2,h3,p,figure{margin:0}
 .button.primary:hover{background:var(--red-dark)}
 .button.dark{background:var(--ink);color:white;padding:11px 15px;min-height:43px}
 .button.dark:hover{background:#48423b}
-.icon{display:inline-block;width:15px;height:15px;position:relative;flex-shrink:0;font-style:normal}
 .icon::before,.icon::after{content:"";position:absolute}
 .plus::before{width:12px;height:1.5px;background:currentColor;top:7px;left:1.5px}
 .plus::after{height:12px;width:1.5px;background:currentColor;top:1.5px;left:7px}

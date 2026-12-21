@@ -23,7 +23,7 @@ python app.py
 
 ## Add PDFs
 
-- Drop PDFs into `data/` or any non-hidden subdirectory and refresh the archive. The first scan assigns each imported file a unique ID. Six labeled demonstration PDFs are included under `data/examples/`. Remove that directory to hide the demonstrations.
+- Drop PDFs into `data/` or any non-hidden subdirectory and refresh the archive. The first scan assigns each imported file a unique ID. Demonstration PDFs for all five levels are included under `data/examples/`. Remove that directory to hide the demonstrations.
 - Use **Add contest** or **Bulk upload** to inspect PDFs and review suggested titles, IDs, years, and types before saving. The title heuristic uses PDF metadata, first-page text, and the filename. Scans without searchable text use metadata or the filename.
 - Use the contest menu to change an ID, edit catalog metadata, replace the PDF, or delete the entry. Contest IDs are lowercase and unique. Editing an ID changes the item's URL.
 - A bulk upload accepts up to 30 files, with a limit of 25 MB per PDF and 100 MB per request. Use several batches for larger collections.
@@ -83,7 +83,7 @@ The release script updates application files in place. If a deploy fails after c
 
 `/admin/coverage` shows the live import log, the year-by-region PDF matrix, and the contest-level coverage table. Click a matrix cell for the contests behind its status. The importer uses the [ICPC Contest Archive catalogue](https://icpc-contest-archive.github.io/contests/) across all indexed tiers. It checks PDF signatures at published problemset URLs and looks for full-booklet PDF links on known statement pages. Verified public PDFs are linked at their source; PDFs with confirmed redistribution terms can be stored locally with attribution. A missing PDF means the checked sources yielded no verified booklet. The table retains evidence links and distinguishes documented, upcoming and unrecorded editions. Unconfirmed dates or places have a separate note.
 
-Imported records use `ICPC <series name> <edition year>`; years follow the upstream edition numbering even when a contest took place in a different calendar year. The upstream continental championship tier is displayed as **Super-regional**, with geography in a separate field. A shared division view is recorded in coverage and with a backed up document can appear alongside its parent in the catalog.
+Imported records use `ICPC <series name> <edition year>`; years follow the upstream edition numbering even when a contest took place in a different calendar year. The upstream continental championship tier is stored as `regional-finals` and displayed as **Regional Finals**, with geography in a separate field. A shared division view is recorded in coverage and with a backed up document can appear alongside its parent in the catalog.
 
 Run from the checkout, with write access to the active data directory:
 

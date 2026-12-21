@@ -12,12 +12,22 @@ TUTORIAL_DIRECTORY = "tutorial"
 STATEMENT_DIRECTORIES = (STATEMENT_DIRECTORY, "statement/.private-pdfs", ".private-pdfs")
 TUTORIAL_DIRECTORIES = (TUTORIAL_DIRECTORY, ".private-tutorials")
 CATALOG_SOURCE = "https://icpc-contest-archive.github.io/contests/"
-TIERS = {
+LEVEL_LABELS = {
     "world-finals": "World Finals",
-    "championship": "Super-regional",
+    "regional-finals": "Regional Finals",
     "regional": "Regional",
     "subregional": "Subregional",
+    "practice": "Practice",
 }
+
+
+def level_key(value):
+    key = "-".join(str(value or "").strip().lower().split())
+    if key in {"championship", "super-regional"}:
+        return "regional-finals"
+    return key if key in LEVEL_LABELS else "practice"
+
+
 OPEN_ALIASES = {
     "swerc-2019": "swerc-2019-2020",
     "swerc-2020": "swerc-2020-2021",
@@ -27,7 +37,12 @@ OPEN_ALIASES = {
 
 def read_json(data, name, default):
     try:
-        return json.loads((data / name).read_text(encoding="utf-8"))
+        result = json.loads((data / name).read_text(encoding="utf-8"))
+        if name == CATALOG_FILE:
+            for section in ("contests", "series"):
+                for item in result.get(section, []):
+                    item["region"] = level_key(item.get("region"))
+        return result
     except FileNotFoundError:
         return default
 
