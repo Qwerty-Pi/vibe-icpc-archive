@@ -119,6 +119,7 @@ def reclassify_tutorials(directory, tutorial_directory):
                 source.unlink()
             else:
                 os.replace(source, target)
+            (tutorial_directory / source.with_suffix(".reclassified").name).touch()
             moved += 1
         except OSError:
             continue
