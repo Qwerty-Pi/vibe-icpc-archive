@@ -112,3 +112,7 @@ years with the current catalog and merges ordered per-problem PDFs into complete
 
 Refresh published contest names without changing contest IDs or downloading PDFs with
 `python tools/refresh_contest_titles.py --data-dir data`.
+
+`python tools/backfill_codeforces.py --data-dir data` checks Asia East editions without a statement
+against the Codeforces Gym list and known contest sources. It saves available statement and editorial
+PDFs separately and records matches, download results, and HTTP errors in `.codeforces-backfill.json`.
