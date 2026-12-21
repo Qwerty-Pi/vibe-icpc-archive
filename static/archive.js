@@ -88,14 +88,14 @@ function contestRow(contest) {
   const type = element("span", "tag", contest.region);
   type.dataset.type = contest.region;
   typeCell.append(type);
-  if (contest.area) typeCell.append(element("small", "admin-area", contest.area));
+  const areaCell = element("td", "", contest.area || "—");
   const pdfCell = element("td");
   if (hasStatement(contest)) pdfCell.append(pdfLink(contest, "pdf-link"));
   if (contest.tutorial_url) {
     if (pdfCell.childNodes.length) pdfCell.append(element("br"));
     pdfCell.append(link("Download tutorial", "pdf-link", contest.tutorial_url));
   }
-  row.append(yearCell, titleCell, typeCell, pdfCell);
+  row.append(yearCell, titleCell, typeCell, areaCell, pdfCell);
   if (canManage) {
     const cell = element("td", "admin-actions");
     cell.append(contest.filename ? contestMenu(contest)
@@ -170,7 +170,7 @@ function render() {
   if (canManage) {
     const row = element("tr", "archive-empty");
     const cell = element("td", "", "No matching problemsets.");
-    cell.colSpan = canManage ? 5 : 4;
+    cell.colSpan = canManage ? 6 : 5;
     row.append(cell);
     contestRows.replaceChildren(row);
   }
@@ -455,7 +455,7 @@ loadContests().then(() => {
   status.textContent = "The archive could not be loaded.";
   const row = element("tr", "archive-empty");
   const cell = element("td");
-  cell.colSpan = canManage ? 5 : 4;
+  cell.colSpan = canManage ? 6 : 5;
   cell.append(button("Try again", "button secondary", () => location.reload()));
   row.append(cell);
   contestRows.replaceChildren(row);

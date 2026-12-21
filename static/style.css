@@ -70,7 +70,6 @@ select{padding-right:28px}
 .admin-title-button{display:block;padding:0;border:0;background:transparent;text-align:left;font-weight:750}
 .admin-title-button:hover{color:var(--red-dark)}
 .archive-table small{display:block;margin-top:3px;color:var(--muted);font:11px var(--mono);overflow-wrap:anywhere}
-.archive-table .admin-area{font-family:Inter,system-ui,sans-serif;font-size:11px}
 .admin-actions{width:64px}
 .archive-empty td{padding:22px;text-align:center;color:var(--muted)}
 .card{min-width:0;display:flex;flex-direction:column;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:16px 17px 0;transition:border-color .16s}
