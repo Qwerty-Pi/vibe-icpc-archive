@@ -105,3 +105,7 @@ The script emits JSON Lines with the catalog title, candidate headings from the 
 PDF metadata, their locations, and possible name or year discrepancies. Use `--contest <id>` to
 narrow the audit or `--all` to include records with no detected discrepancy. Scanned PDFs without a
 text layer may need manual review. The script does not modify the archive.
+
+To import additional editions from ICPC Archives, run
+`python tools/import_missing_icpcarchives.py --data-dir data`. The command compares edition names and
+years with the current catalog and keeps newly downloaded statement PDFs with their source URLs.

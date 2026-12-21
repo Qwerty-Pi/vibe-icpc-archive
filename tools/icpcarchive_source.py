@@ -6,7 +6,7 @@ from html.parser import HTMLParser
 import re
 from urllib.parse import unquote, urljoin, urlsplit
 
-from import_contests import public_request, web_url
+from import_contests import VALID_ID, public_request, web_url
 
 BASE = "https://icpcarchive.github.io/"
 YEAR = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
@@ -62,9 +62,11 @@ def similarity(left, right):
     return overlap * 0.75 + SequenceMatcher(None, " ".join(sorted(a)), " ".join(sorted(b))).ratio() * 0.25
 
 
-def discover(contests, log=lambda _message: None):
+def discover(contests, log=lambda _message: None, missing=None):
     """Return {contest_id: [PDF URL]} after conservative year/title matching."""
     root = page(BASE)
+    if not root:
+        raise RuntimeError("Could not read the ICPC Archives index.")
     categories = [(url, label) for url, label in root
                   if urlsplit(url).netloc == urlsplit(BASE).netloc and url.lower().endswith(".html")]
     editions = []
@@ -87,27 +89,67 @@ def discover(contests, log=lambda _message: None):
 
     by_year = defaultdict(list)
     for contest in contests:
-        by_year[int(contest["year"])].append(contest)
+        if contest.get("year"):
+            by_year[int(contest["year"])].append(contest)
     found = defaultdict(list)
     seen = set()
     for url, label, year in editions:
         if url in seen:
             continue
         seen.add(url)
-        candidates = sorted(((similarity(f"{item['title']} {item.get('area') or ''}", label), item)
+        title_hint = YEAR.sub("", label) if missing is not None else label
+        def match_title(item):
+            known = item["title"]
+            if missing is not None:
+                known = YEAR.sub("", known)
+            else:
+                known += f" {item.get('area') or ''}"
+            return similarity(known, title_hint)
+
+        candidates = sorted(((match_title(item), item)
                              for item in by_year.get(year, ())), key=lambda pair: pair[0], reverse=True)
-        if not candidates or candidates[0][0] < 0.29:
+        matched = candidates and candidates[0][0] >= 0.29
+        if matched and len(candidates) > 1 and candidates[0][0] - candidates[1][0] < 0.07:
             continue
-        if len(candidates) > 1 and candidates[0][0] - candidates[1][0] < 0.07:
+        if missing is not None and matched:
             continue
-        contest = candidates[0][1]
-        for href, anchor in page(url):
-            path = unquote(urlsplit(href).path).lower()
-            if urlsplit(href).netloc != urlsplit(BASE).netloc or not path.endswith(".pdf"):
+        if not matched and missing is None:
+            continue
+        links = []
+        path = unquote(urlsplit(url).path)
+        if path.lower().endswith(".pdf") and not SKIP.search(path + " " + label):
+            links.append(url)
+        elif not path.lower().endswith(".pdf"):
+            for href, anchor in page(url):
+                pdf_path = unquote(urlsplit(href).path)
+                if (urlsplit(href).netloc == urlsplit(BASE).netloc
+                        and pdf_path.lower().endswith(".pdf") and not SKIP.search(pdf_path + " " + anchor)):
+                    links.append(href)
+        links = list(dict.fromkeys(links))
+        if missing is not None:
+            parts = path.strip("/").split("/")
+            edition = next((part for part in parts if YEAR.search(part)), "")
+            if not edition or not links:
                 continue
-            if SKIP.search(path + " " + anchor):
+            identity = "/".join(parts[:parts.index(edition) + 1])
+            id_part = re.sub(r"[^a-z0-9]+", "-", identity.lower()).strip("-")[:65].rstrip("-")
+            if not VALID_ID.fullmatch(id_part):
                 continue
-            if href not in found[contest["id"]]:
-                found[contest["id"]].append(href)
-        log(f"Compared {year} {label.strip()[:90]}: {len(found[contest['id']])} PDF links")
+            title = " ".join(label.removeprefix("ICPC Archives ").split())
+            if not words(YEAR.sub("", title)):
+                title = edition.replace("-", " ").replace("_", " ")
+            title = re.sub(r"^ICPC\s+", "", title, flags=re.I)
+            level = "regional"
+            if "world finals" in title.lower():
+                level = "world-finals"
+            elif re.search(r"championship|continent final|eurasia final", title, re.I):
+                level = "regional-finals"
+            missing["icpcarchives-" + id_part] = {
+                "title": f"ICPC {title}"[:140], "year": year, "region": level,
+                "source": url, "urls": links,
+            }
+        else:
+            contest_id = candidates[0][1]["id"]
+            found[contest_id] = list(dict.fromkeys([*found[contest_id], *links]))
+            log(f"Compared {year} {label.strip()[:90]}: {len(links)} PDF links")
     return dict(found)

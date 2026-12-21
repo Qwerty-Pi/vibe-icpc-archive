@@ -3,6 +3,7 @@
 import json
 from collections import Counter
 
+ARCHIVES_FILE = ".icpcarchives-editions.json"
 CATALOG_FILE = ".contest-catalogue.json"
 PROGRESS_FILE = ".contest-discovery-progress.json"
 MIRROR_PROGRESS_FILE = ".contest-mirror-progress.json"
@@ -39,11 +40,17 @@ def read_json(data, name, default):
     try:
         result = json.loads((data / name).read_text(encoding="utf-8"))
         if name == CATALOG_FILE:
+            extra = read_json(data, ARCHIVES_FILE, {})
+            contests = result.setdefault("contests", [])
+            existing = {row["id"] for row in contests}
+            contests.extend(row for key, row in extra.items() if key not in existing)
             for section in ("contests", "series"):
                 for item in result.get(section, []):
                     item["region"] = level_key(item.get("region"))
         return result
     except FileNotFoundError:
+        if name == CATALOG_FILE:
+            return {**default, "contests": list(read_json(data, ARCHIVES_FILE, {}).values())}
         return default
 
 
