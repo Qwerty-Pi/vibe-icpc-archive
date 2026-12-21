@@ -161,6 +161,38 @@ class ArchiveTests(unittest.TestCase):
             self.assertIn("no-store", response.headers["Cache-Control"])
             self.assertEqual(response.data, self.pdf)
 
+    def test_imported_metadata_can_be_edited_without_a_pdf(self):
+        fixture = {"contests": [{
+            "id": "imported-2025", "title": "Published title", "official_title": "Published title",
+            "year": 2025, "region": "regional", "area": "Asia East",
+            "existence": "Documented", "pdf_status": "PDF not found",
+        }], "series": []}
+        (self.data / ".contest-catalogue.json").write_text(json.dumps(fixture), encoding="utf-8")
+        self.sign_in()
+        record, = self.client.get("/admin/api/contests").json
+        self.assertTrue(record["catalog_record"])
+        fields = {"id": record["id"], "title": "Edited title", "year": "2024",
+                  "region": "subregional", "area": "Asia East Continent"}
+        response = self.client.patch("/admin/api/contests/imported-2025",
+                                     headers=self.write_headers, data=fields)
+        self.assertEqual(response.status_code, 200)
+        self.client = self.make_client()
+        self.sign_in()
+        record, = self.client.get("/admin/api/contests").json
+        self.assertEqual((record["title"], record["year"], record["region"], record["area"]),
+                         ("Edited title", 2024, "subregional", "Asia East"))
+        coverage, = self.client.get("/admin/api/coverage").json["rows"]
+        self.assertEqual(coverage["title"], "Edited title")
+        self.assertEqual(self.client.get("/api/contests").json, [])
+
+        fields["file"] = self.upload("statement.pdf")
+        response = self.client.patch("/admin/api/contests/imported-2025",
+                                     headers=self.write_headers, data=fields)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.client.get("/api/contests/imported-2025").json["title"], "Edited title")
+        with self.client.get("/api/contests/imported-2025/pdf") as response:
+            self.assertEqual(response.data, self.pdf)
+
     def test_discovers_and_serves_pdfs_from_data_directory(self):
         shutil.copyfile(PDF, self.data / PDF.name)
         self.sign_in()

@@ -19,7 +19,7 @@ from werkzeug.security import check_password_hash
 from discovery import (
     CATALOG_FILE, CATALOG_SOURCE, MIRROR_PROGRESS_FILE, OPEN_ALIASES, PRIVATE_PROGRESS_FILE, STATEMENT_DIRECTORIES,
     TUTORIAL_DIRECTORIES, PROGRESS_FILE, catalog_entries, coverage_rows, coverage_summary,
-    LEVEL_LABELS, level_key, official_title_evidence, read_json, saved_files, statement_pdf_ids, tutorial_pdf_ids,
+    LEVEL_LABELS, area_label, level_key, official_title_evidence, read_json, saved_files, statement_pdf_ids, tutorial_pdf_ids,
 )
 
 ROOT = Path(__file__).resolve().parent
@@ -178,6 +178,10 @@ def create_app(data_dir=None):
             sample INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         )""")
         db.execute("CREATE TABLE IF NOT EXISTS imported (path TEXT PRIMARY KEY)")
+        db.execute("""CREATE TABLE IF NOT EXISTS contest_metadata (
+            id TEXT PRIMARY KEY, title TEXT NOT NULL, year INTEGER, region TEXT NOT NULL,
+            area TEXT, prefer_upload INTEGER NOT NULL DEFAULT 0
+        )""")
         for row in db.execute("SELECT DISTINCT region FROM contests").fetchall():
             key = level_key(row["region"])
             if key != row["region"]:
@@ -399,6 +403,13 @@ def create_app(data_dir=None):
         return send_file(path, mimetype="application/pdf", download_name=f"{contest_id}-tutorial.pdf",
                          as_attachment=True, max_age=0)
 
+    def metadata_overrides(db):
+        return {row["id"]: dict(row) for row in db.execute("SELECT * FROM contest_metadata")}
+
+    def apply_metadata(entry, overrides):
+        if override := overrides.get(entry["id"]) or overrides.get(entry.get("local_id")):
+            entry.update({field: override[field] for field in ("title", "year", "region", "area")})
+
     @app.get("/admin/api/coverage")
     def coverage_data():
         sync_directory()
@@ -406,10 +417,12 @@ def create_app(data_dir=None):
         with database() as db:
             local = [dict(row) for row in db.execute("SELECT * FROM contests")
                      if (data / row["path"]).is_file() and not is_tutorial_path(data / row["path"])]
+            overrides = metadata_overrides(db)
         rows = coverage_rows(catalog["contests"], local)
         saved = statement_pdf_ids(data)
         tutorials = tutorial_pdf_ids(data)
         for row in rows:
+            apply_metadata(row, overrides)
             if row["id"] in saved:
                 row["private_copy"] = True
             if row["id"] in tutorials:
@@ -423,19 +436,22 @@ def create_app(data_dir=None):
         return jsonify(rows=rows, years=years, areas=areas, tiers=list(REGIONS), level_labels=LEVEL_LABELS, series=catalog["series"],
                        summary=coverage_summary(rows), private_count=len(saved), tutorial_count=len(tutorials))
 
-    def archive_entries():
+    def archive_entries(include_all=False):
         sync_directory()
         catalog = read_json(data, CATALOG_FILE, {"contests": []})
         with database() as db:
             local = [public(row) for row in db.execute("SELECT * FROM contests")
                      if (data / row["path"]).is_file() and not is_tutorial_path(data / row["path"])]
+            overrides = metadata_overrides(db)
         statements = statement_pdf_ids(data)
         tutorials = tutorial_pdf_ids(data)
         editions = catalog["contests"]
         entries = {row["id"]: row for row in catalog_entries(editions, local)}
+        catalog_ids = {row["id"] for row in editions}
+        managed_ids = catalog_ids | {alias for key, alias in OPEN_ALIASES.items() if key in catalog_ids}
         for row in editions:
             contest_id = row["id"]
-            if contest_id in statements or contest_id in tutorials:
+            if include_all or contest_id in statements or contest_id in tutorials:
                 alias = OPEN_ALIASES.get(contest_id)
                 if alias in entries:
                     if contest_id in statements:
@@ -464,11 +480,20 @@ def create_app(data_dir=None):
                 ):
                     entry.pop("pdf_url", None)
                 entry["tutorial_url"] = url_for("tutorial_pdf", contest_id=contest_id)
+            if overrides.get(contest_id, {}).get("prefer_upload") and entry.get("filename"):
+                entry.pop("statement_url", None)
+            apply_metadata(entry, overrides)
+            if include_all:
+                entry["catalog_record"] = contest_id in managed_ids
         return list(entries.values())
 
     @app.get("/api/contests")
     def contests():
         return jsonify(archive_entries())
+
+    @app.get("/admin/api/contests")
+    def admin_contests():
+        return jsonify(archive_entries(include_all=True))
 
     @app.get("/api/contests/<contest_id>")
     def contest(contest_id):
@@ -542,37 +567,67 @@ def create_app(data_dir=None):
 
     @app.patch("/admin/api/contests/<contest_id>")
     def update(contest_id):
-        fields = validate(request.form.to_dict())
+        new_id, title, year, level = validate(request.form.to_dict())
+        catalog = read_json(data, CATALOG_FILE, {"contests": []})
+        editions = {row["id"]: row for row in catalog["contests"]}
+        aliases = {alias: key for key, alias in OPEN_ALIASES.items() if key in editions}
+        catalog_row = editions.get(aliases.get(contest_id, contest_id))
+        if catalog_row and new_id != contest_id:
+            raise Invalid("Imported contest IDs are fixed.")
+        area = request.form.get("area")
+        if area is not None and len(area) > 120:
+            raise Invalid("Enter a region of up to 120 characters.")
         replacement = request.files.get("file")
         new_pdf = read_upload(replacement) if replacement and replacement.filename else None
         paths = []
+        old_path = None
         try:
             with database(write=True) as db:
-                current = get_contest(db, contest_id)
-                if fields[0] != contest_id and db.execute(
-                        "SELECT 1 FROM contests WHERE id = ?", (fields[0],)).fetchone():
-                    raise Invalid(f'The ID "{fields[0]}" is already in use.')
-                path, filename, pages, sample = (current[key] for key in ("path", "filename", "pages", "sample"))
-                if new_pdf:
+                current = db.execute("SELECT * FROM contests WHERE id = ?", (contest_id,)).fetchone()
+                if current is None and catalog_row is None:
+                    abort(404)
+                existing = db.execute("SELECT * FROM contest_metadata WHERE id = ?", (contest_id,)).fetchone()
+                if new_id != contest_id and (
+                    new_id in editions or new_id in aliases
+                    or db.execute("SELECT 1 FROM contests WHERE id = ?", (new_id,)).fetchone()
+                ):
+                    raise Invalid(f'The ID "{new_id}" is already in use.')
+                if area is None:
+                    area = existing["area"] if existing else (catalog_row or {}).get("area")
+                area = area_label(area) or None
+                if current is not None:
+                    old_path = current["path"]
+                    path, filename, pages, sample = (current[key] for key in ("path", "filename", "pages", "sample"))
+                    if new_pdf:
+                        content, filename, inferred = new_pdf
+                        path, pages, sample = store_upload(content, paths), inferred["pages"], 0
+                    db.execute("""UPDATE contests SET id = ?, title = ?, year = ?, region = ?,
+                        path = ?, filename = ?, pages = ?, sample = ? WHERE id = ?""",
+                        (new_id, title, year, level, path, filename, pages, sample, contest_id))
+                elif new_pdf:
                     content, filename, inferred = new_pdf
-                    path, pages, sample = store_upload(content, paths), inferred["pages"], 0
-                db.execute("""UPDATE contests SET id = ?, title = ?, year = ?, region = ?,
-                    path = ?, filename = ?, pages = ?, sample = ? WHERE id = ?""",
-                    (*fields, path, filename, pages, sample, contest_id))
-                updated = public(get_contest(db, fields[0]))
+                    path = store_upload(content, paths)
+                    db.execute("""INSERT INTO contests (id, title, year, region, path, filename, pages)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                        (new_id, title, year, level, path, filename, inferred["pages"]))
+                db.execute("DELETE FROM contest_metadata WHERE id = ?", (contest_id,))
+                prefer_upload = int(bool(new_pdf or (existing and existing["prefer_upload"])))
+                db.execute("""INSERT INTO contest_metadata (id, title, year, region, area, prefer_upload)
+                    VALUES (?, ?, ?, ?, ?, ?)""", (new_id, title, year, level, area, prefer_upload))
         except Exception:
             for path in paths:
                 remove_managed(path)
             raise
-        if new_pdf:
-            remove_managed(current["path"])
-        return jsonify(updated)
+        if new_pdf and old_path:
+            remove_managed(old_path)
+        return jsonify(id=new_id, title=title, year=year, region=level, area=area)
 
     @app.delete("/admin/api/contests/<contest_id>")
     def delete(contest_id):
         with database(write=True) as db:
             row = get_contest(db, contest_id)
             db.execute("DELETE FROM contests WHERE id = ?", (contest_id,))
+            db.execute("DELETE FROM contest_metadata WHERE id = ?", (contest_id,))
         remove_managed(row["path"])
         return "", 204
 

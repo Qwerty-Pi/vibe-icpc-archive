@@ -86,12 +86,12 @@ function pdfLink(contest, className) {
   return item;
 }
 
-async function api(path, options = {}) {
+async function api(path, options = {}, admin = false) {
   if (options.method) options.headers = {
     "X-Archive-Request": "1",
     "X-Archive-CSRF": $('meta[name="archive-csrf"]').content
   };
-  const prefix = options.method ? "/admin/api/" : "/api/";
+  const prefix = admin || options.method ? "/admin/api/" : "/api/";
   const response = await fetch(prefix + path, options);
   if (response.status === 401) location.assign("/admin/login");
   if (!response.ok) {
@@ -129,8 +129,7 @@ function contestRow(contest) {
   row.append(yearCell, idCell, titleCell, areaCell, levelCell, pdfCell);
   if (canManage) {
     const cell = element("td", "admin-actions");
-    cell.append(contest.filename ? contestMenu(contest)
-      : button("Add local PDF", "button secondary", () => uploadDialog(false, contest)));
+    cell.append(contestMenu(contest));
     row.append(cell);
   }
   return row;
@@ -143,11 +142,13 @@ function contestMenu(contest) {
   summary.addEventListener("click", () => closeMenus(tools));
   const menu = element("div", "menu");
   const open = (action) => () => { tools.open = false; action(contest); };
-  menu.append(
-    button("Edit contest", "", open(editContest)),
-    link("Download PDF", "", pdfURL(contest) + "?download=1"),
-    button("Delete contest", "danger", open(deleteContest))
-  );
+  menu.append(button("Edit contest", "", open(editContest)));
+  if (hasStatement(contest) && !contest.pdf_url) {
+    menu.append(link("Download PDF", "", pdfURL(contest) + "?download=1"));
+  }
+  if (contest.filename && !contest.catalog_record) {
+    menu.append(button("Delete contest", "danger", open(deleteContest)));
+  }
   tools.append(summary, menu);
   return tools;
 }
@@ -201,14 +202,14 @@ function render() {
   if (canManage) {
     const row = element("tr", "archive-empty");
     const cell = element("td", "", "No matching problemsets.");
-    cell.colSpan = canManage ? 6 : 5;
+    cell.colSpan = canManage ? 7 : 6;
     row.append(cell);
     contestRows.replaceChildren(row);
   }
 }
 
 async function loadContests() {
-  contests = await api("contests");
+  contests = await api("contests", {}, canManage);
   const previous = year.value;
   const years = [...new Set(contests.map((contest) => contest.year).filter(Boolean))].sort((a, b) => b - a);
   year.replaceChildren(new Option("All years", ""), ...years.map((value) => new Option(value)));
@@ -324,9 +325,7 @@ function showDetails(contest) {
   }
   body.append(list);
   if (canManage) {
-    actions.append(!contest.filename
-      ? button("Add local PDF", "button secondary", () => uploadDialog(false, contest))
-      : button("Edit contest", "button secondary", () => editContest(contest)));
+    actions.append(button("Edit contest", "button secondary", () => editContest(contest)));
   }
   if (contest.filename) actions.append(link("Download PDF", "button secondary", pdfURL(contest) + "?download=1"));
   if (hasStatement(contest)) actions.append(pdfLink(contest, "button primary"));
@@ -352,11 +351,20 @@ function editContest(contest) {
     await finishMutation(version, "Contest updated.");
   });
   const fields = addFields(body, contest);
-  const replace = element("label", "field", "Replace PDF (optional)");
+  $('[name="id"]', fields).readOnly = Boolean(contest.catalog_record);
+  const areaField = element("label", "field", "Region");
+  const regionInput = element("input");
+  regionInput.name = "area";
+  regionInput.maxLength = 120;
+  regionInput.value = contest.area || "";
+  areaField.append(regionInput);
+  fields.append(areaField);
+  const replace = element("label", "field", "Statement PDF (optional)");
   const file = element("input");
   file.type = "file";
   file.accept = ".pdf,application/pdf";
-  replace.append(file, element("small", "", "Current file: " + contest.filename));
+  replace.append(file);
+  if (contest.filename) replace.append(element("small", "", "Current file: " + contest.filename));
   body.append(replace);
   footerButtons("Save changes");
 }
@@ -491,7 +499,7 @@ loadContests().then(() => {
   status.textContent = "The archive could not be loaded.";
   const row = element("tr", "archive-empty");
   const cell = element("td");
-  cell.colSpan = canManage ? 6 : 5;
+  cell.colSpan = canManage ? 7 : 6;
   cell.append(button("Try again", "button secondary", () => location.reload()));
   row.append(cell);
   contestRows.replaceChildren(row);

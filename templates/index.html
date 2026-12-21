@@ -120,7 +120,7 @@
         {% endif %}
     </header>
     <main>
-        <h2>Contests</h2>
+        <h2 id="catalog-title">Contests</h2>
         
         <!-- slop -->
         <section class="catalog" id="problemsets" aria-labelledby="catalog-title">
@@ -154,6 +154,7 @@
                     <th>Region</th>
                     <th>Level</th>
                     <th>Statement</th>
+                    {% if can_manage %}<th>Actions</th>{% endif %}
                 </tr>
             </thead>
             <tbody id="contest-rows">
