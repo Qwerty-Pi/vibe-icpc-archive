@@ -42,8 +42,13 @@ def read_json(data, name, default):
         if name == CATALOG_FILE:
             extra = read_json(data, ARCHIVES_FILE, {})
             contests = result.setdefault("contests", [])
-            existing = {row["id"] for row in contests}
-            contests.extend(row for key, row in extra.items() if key not in existing)
+            existing = {row["id"]: row for row in contests}
+            for key, row in extra.items():
+                if key in existing:
+                    existing[key].update({field: row[field] for field in ("source", "pdf_status", "problem_pdf_sources")
+                                          if field in row})
+                else:
+                    contests.append(row)
             for section in ("contests", "series"):
                 for item in result.get(section, []):
                     item["region"] = level_key(item.get("region"))

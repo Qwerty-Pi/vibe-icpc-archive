@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from difflib import SequenceMatcher
+from hashlib import sha256
 from html.parser import HTMLParser
 import re
 from urllib.parse import unquote, urljoin, urlsplit
@@ -32,8 +33,13 @@ class Links(HTMLParser):
         self.items = []
 
     def handle_starttag(self, tag, attrs):
+        attributes = dict(attrs)
+        if tag in {"embed", "iframe", "object"}:
+            href = attributes.get("data" if tag == "object" else "src")
+            if href:
+                self.items.append((href, ""))
         if tag == "a":
-            self.href = dict(attrs).get("href")
+            self.href = attributes.get("href")
             self.text = []
 
     def handle_data(self, data):
@@ -60,8 +66,39 @@ def page(url):
         return ()
 
 
+def problem_groups(links):
+    """Return each problem's page or direct PDF in letter order."""
+    problems = defaultdict(list)
+    for url, _ in links:
+        path = unquote(urlsplit(url).path)
+        if urlsplit(url).netloc != urlsplit(BASE).netloc:
+            continue
+        match = re.search(r"/problems/([A-Z])(?:[ ._-][^/]*)?\.(?:html|pdf)$", path)
+        if match and not SKIP.search(path):
+            letter = match[1]
+            problems[letter].append(url)
+    if not problems:
+        return {}
+    letters = sorted(problems)
+    if letters != [chr(code) for code in range(ord("A"), ord(letters[-1]) + 1)]:
+        return {}
+    return {letter: list(dict.fromkeys(problems[letter])) for letter in letters}
+
+
+def problem_pdf_links(problem_urls):
+    for url in problem_urls:
+        if urlsplit(url).path.lower().endswith(".pdf"):
+            yield url
+            continue
+        for target, _ in page(url):
+            if (urlsplit(target).netloc == urlsplit(BASE).netloc
+                    and urlsplit(target).path.lower().endswith(".pdf")
+                    and not re.search(r"tutorial|solution|editorial|notice", unquote(target), re.I)):
+                yield target
+
+
 def words(text):
-    return set(TOKEN.findall(unquote(text).lower())) - {"icpc", "contest", "regional", "problems", "problem", "set"}
+    return set(TOKEN.findall(unquote(text).lower())) - {"icpc", "acm", "archives", "the", "contest", "regional", "problems", "problem", "set"}
 
 
 def similarity(left, right):
@@ -73,7 +110,7 @@ def similarity(left, right):
 
 
 def discover(contests, log=lambda _message: None, missing=None):
-    """Return {contest_id: [PDF URL]} after conservative year/title matching."""
+    """Find PDF sources for known editions, or fill the missing-edition mapping."""
     root = page(BASE)
     if not root:
         raise RuntimeError("Could not read the ICPC Archives index.")
@@ -118,19 +155,23 @@ def discover(contests, log=lambda _message: None, missing=None):
 
         candidates = sorted(((match_title(item), item)
                              for item in by_year.get(year, ())), key=lambda pair: pair[0], reverse=True)
-        matched = candidates and candidates[0][0] >= 0.29
+        threshold = 0.65 if missing is not None else 0.29
+        matched = candidates and candidates[0][0] >= threshold
         if matched and len(candidates) > 1 and candidates[0][0] - candidates[1][0] < 0.07:
             continue
-        if missing is not None and matched:
+        existing = candidates[0][1] if matched else None
+        if missing is not None and existing and existing.get("has_statement"):
             continue
         if not matched and missing is None:
             continue
         links = []
+        edition_links = ()
         path = unquote(urlsplit(url).path)
         if statement_link(url, label) if missing is not None else (path.lower().endswith(".pdf") and not SKIP.search(path + " " + label)):
             links.append(url)
         elif not path.lower().endswith(".pdf"):
-            for href, anchor in page(url):
+            edition_links = page(url)
+            for href, anchor in edition_links:
                 pdf_path = unquote(urlsplit(href).path)
                 if missing is not None:
                     if statement_link(href, anchor):
@@ -143,10 +184,17 @@ def discover(contests, log=lambda _message: None, missing=None):
         if missing is not None:
             parts = path.strip("/").split("/")
             edition = next((part for part in parts if YEAR.search(part)), "")
-            if not edition or not links:
+            problems = problem_groups(edition_links)
+            if not problems:
+                for index, _ in edition_links:
+                    if index == urljoin(url, "problems/index.html"):
+                        problems = problem_groups(page(index))
+                        break
+            if not edition or not (links or problems):
                 continue
             identity = "/".join(parts[:parts.index(edition) + 1])
-            id_part = re.sub(r"[^a-z0-9]+", "-", identity.lower()).strip("-")[:65].rstrip("-")
+            id_part = re.sub(r"[^a-z0-9]+", "-", identity.lower()).strip("-")[:52].rstrip("-")
+            suffix = sha256(identity.encode()).hexdigest()[:8]
             if not VALID_ID.fullmatch(id_part):
                 continue
             title = " ".join(label.removeprefix("ICPC Archives ").split())
@@ -158,9 +206,12 @@ def discover(contests, log=lambda _message: None, missing=None):
                 level = "world-finals"
             elif re.search(r"championship|continent final|eurasia final", title, re.I):
                 level = "regional-finals"
-            missing["icpcarchives-" + id_part] = {
-                "title": f"ICPC {title}"[:140], "year": year, "region": level,
-                "source": url, "urls": links,
+            key = existing["id"] if existing else f"icpcarchives-{id_part}-{suffix}"
+            missing[key] = {
+                "title": existing["title"] if existing else f"ICPC {title}"[:140],
+                "year": year, "region": existing["region"] if existing else level,
+                "area": existing.get("area") if existing else parts[0].replace("-", " "),
+                "source": url, "urls": links, "problems": problems,
             }
         else:
             contest_id = candidates[0][1]["id"]

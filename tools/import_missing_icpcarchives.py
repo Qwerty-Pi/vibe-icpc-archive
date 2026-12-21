@@ -3,39 +3,81 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import fcntl
+from io import BytesIO
+import shutil
 from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
 
-from backup_contests import fetch_pdf
-from discovery import ARCHIVES_FILE, CATALOG_FILE, PRIVATE_PROGRESS_FILE, read_json
-from icpcarchive_source import discover
-from import_contests import utc_now, write_json
+from pypdf import PdfReader, PdfWriter
+
+from backup_contests import DISK_RESERVE, MAX_BYTES, fetch_pdf
+from discovery import ARCHIVES_FILE, CATALOG_FILE, PRIVATE_PROGRESS_FILE, STATEMENT_DIRECTORIES, read_json, saved_files
+from icpcarchive_source import discover, problem_pdf_links
+from import_contests import public_request, utc_now, write_json
 
 
 def known_contests(data):
-    contests = list(read_json(data, CATALOG_FILE, {})["contests"])
+    catalog = read_json(data, CATALOG_FILE, {})
+    contests = {row["id"]: row for row in catalog["contests"]}
+    for contest_id, row in contests.items():
+        row["has_statement"] = row.get("pdf_status") == "External PDF" or bool(
+            next(saved_files(data, STATEMENT_DIRECTORIES, f"{contest_id}.pdf"), None)
+        )
     database = data / ".archive.sqlite3"
     if database.is_file():
         with sqlite3.connect(database.as_uri() + "?mode=ro", uri=True) as db:
             db.row_factory = sqlite3.Row
-            contests.extend(dict(row) for row in db.execute(
-                "SELECT id, title, year FROM contests WHERE sample = 0"
-            ))
-    return list({row["id"]: row for row in reversed(contests)}.values())
+            for row in db.execute("SELECT id, title, year, region, path FROM contests WHERE sample = 0"):
+                if (data / row["path"]).is_file() and not Path(row["path"]).parts[0].startswith("tutorial"):
+                    contests.setdefault(row["id"], dict(row))["has_statement"] = True
+    return list(contests.values())
 
 
-def download(directory, contest_id, urls):
+def merge_problems(destination, problems, title):
+    if not problems or shutil.disk_usage(destination.parent).free < DISK_RESERVE + MAX_BYTES:
+        return []
+    sources = []
+    remaining = MAX_BYTES
+    writer = PdfWriter()
+    writer.add_metadata({"/Title": title})
+    for problem, links in problems.items():
+        for url in dict.fromkeys(problem_pdf_links(links)):
+            try:
+                with public_request(url) as response:
+                    content = response.read(remaining + 1)
+                if len(content) > remaining or not content.startswith(b"%PDF-"):
+                    continue
+                reader = PdfReader(BytesIO(content))
+                if reader.is_encrypted or not len(reader.pages):
+                    continue
+                writer.append(reader, outline_item=f"Problem {problem}", import_outline=False)
+            except Exception:
+                continue
+            remaining -= len(content)
+            sources.append(url)
+            break
+        else:
+            return []
+    writer.write(destination)
+    return sources
+
+
+def download(directory, contest_id, record):
     with TemporaryDirectory(dir=directory) as staging:
         staged = Path(staging)
         targets = {"statement": staged / "statement.pdf", "tutorial": staged / "tutorial.pdf"}
-        for url in urls:
-            kind = fetch_pdf(staged, targets, url)
-            if kind == "saved":
-                targets["statement"].replace(directory / f"{contest_id}.pdf")
-                return url
-            targets["tutorial"].unlink(missing_ok=True)
-    return None
+        sources = merge_problems(targets["statement"], record["problems"], record["title"])
+        if not sources:
+            for url in record["urls"]:
+                kind = fetch_pdf(staged, targets, url)
+                if kind == "saved":
+                    sources = [url]
+                    break
+                targets["tutorial"].unlink(missing_ok=True)
+        if sources:
+            targets["statement"].replace(directory / f"{contest_id}.pdf")
+        return sources
 
 
 def run(data, directory, workers):
@@ -55,18 +97,19 @@ def run(data, directory, workers):
     report(f"Found {len(candidates)} unmatched editions with candidate PDF links.")
     records = read_json(data, ARCHIVES_FILE, {})
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        jobs = {key: pool.submit(download, directory, key, row["urls"]) for key, row in candidates.items()}
+        jobs = {key: pool.submit(download, directory, key, row) for key, row in candidates.items()}
         for key, job in jobs.items():
-            url = job.result()
+            sources = job.result()
             progress["processed"] += 1
-            if not url:
+            if not sources:
                 progress["unavailable"] += 1
                 continue
-            record = {field: value for field, value in candidates[key].items() if field != "urls"}
-            records[key] = dict(record, id=key, pdf_url=url, existence="Documented", pdf_status="External PDF")
+            record = {field: value for field, value in candidates[key].items() if field not in {"urls", "problems"}}
+            records[key] = dict(record, id=key, problem_pdf_sources=sources, existence="Documented",
+                                pdf_status="Saved statement")
             write_json(data / ARCHIVES_FILE, records)
             progress["saved"] += 1
-            report(f"Saved {key} from {url}")
+            report(f"Saved {key} using {len(sources)} source PDFs.")
     progress["state"] = "Complete"
     report(f"ICPC Archives comparison complete. {progress['saved']} editions added and "
            f"{progress['unavailable']} candidate downloads did not yield a statement.")
