@@ -36,27 +36,44 @@ OPEN_ALIASES = {
 }
 
 
+AREA_ALIASES = {
+    "africa & arab": "Africa & Arab",
+    "africa and arab": "Africa & Arab",
+    "asia east": "Asia East",
+    "asia east continent": "Asia East",
+}
+
+
+def area_label(value):
+    if not value:
+        return value
+    label = " ".join(value.split())
+    return AREA_ALIASES.get(label.casefold(), label)
+
+
 def read_json(data, name, default):
     try:
         result = json.loads((data / name).read_text(encoding="utf-8"))
-        if name == CATALOG_FILE:
-            extra = read_json(data, ARCHIVES_FILE, {})
-            contests = result.setdefault("contests", [])
-            existing = {row["id"]: row for row in contests}
-            for key, row in extra.items():
-                if key in existing:
-                    existing[key].update({field: row[field] for field in ("source", "pdf_status", "problem_pdf_sources")
-                                          if field in row})
-                else:
-                    contests.append(row)
-            for section in ("contests", "series"):
-                for item in result.get(section, []):
-                    item["region"] = level_key(item.get("region"))
-        return result
     except FileNotFoundError:
-        if name == CATALOG_FILE:
-            return {**default, "contests": list(read_json(data, ARCHIVES_FILE, {}).values())}
-        return default
+        result = default
+    if name != CATALOG_FILE:
+        return result
+
+    result = {**result, "contests": list(result.get("contests", []))}
+    extra = read_json(data, ARCHIVES_FILE, {})
+    contests = result["contests"]
+    existing = {row["id"]: row for row in contests}
+    for key, row in extra.items():
+        if key in existing:
+            existing[key].update({field: row[field] for field in ("source", "pdf_status", "problem_pdf_sources")
+                                  if field in row})
+        else:
+            contests.append(row)
+    for section in ("contests", "series"):
+        for item in result.get(section, []):
+            item["region"] = level_key(item.get("region"))
+            item["area"] = area_label(item.get("area"))
+    return result
 
 
 def coverage_rows(discovered, local):

@@ -19,7 +19,7 @@ from urllib.parse import quote, unquote, urljoin, urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from discovery import CATALOG_FILE, CATALOG_SOURCE, PROGRESS_FILE, level_key, read_json  # noqa: E402
+from discovery import CATALOG_FILE, CATALOG_SOURCE, PROGRESS_FILE, area_label, level_key, read_json  # noqa: E402
 
 OFFICIAL_PDFS = {
     "wf-2024": "https://scoreboard.icpc.global/2024/problemset.pdf",
@@ -118,7 +118,7 @@ def normalise(snapshot):
             existence = "Upcoming" if contest.get("status") == "upcoming" else "Documented"
             row = {
                 "id": contest_id, "title": title, "year": year, "region": tier,
-                "area": series.get("region"), "existence": existence,
+                "area": area_label(series.get("region")), "existence": existence,
                 "source": f"{CATALOG_SOURCE}contest/{contest_id}.html",
                 "pdf_status": "Checking sources" if urls or pages else "PDF not found",
             }
@@ -132,7 +132,7 @@ def normalise(snapshot):
                 row["problem_source"] = resource
             rows.append(row)
         if edition_years:
-            groups.append({"id": key, "title": label, "region": tier, "area": series.get("region"),
+            groups.append({"id": key, "title": label, "region": tier, "area": area_label(series.get("region")),
                            "first": min(edition_years), "last": max(edition_years), "years": sorted(edition_years)})
     return rows, groups, candidates
 

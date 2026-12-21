@@ -7,6 +7,7 @@ import re
 from urllib.parse import unquote, urljoin, urlsplit
 
 from import_contests import VALID_ID, public_request, web_url
+from discovery import area_label
 
 BASE = "https://icpcarchive.github.io/"
 YEAR = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
@@ -256,7 +257,7 @@ def discover(contests, log=lambda _message: None, missing=None):
             missing[key] = {
                 "title": existing["title"] if existing else f"ICPC {title}"[:140],
                 "year": year, "region": existing["region"] if existing else level,
-                "area": existing.get("area") if existing else parts[0].replace("-", " "),
+                "area": existing.get("area") if existing else area_label(parts[0].replace("-", " ")),
                 "source": url, "urls": links, "problems": problems,
             }
         else:
