@@ -99,3 +99,9 @@ To preserve externally linked booklets locally, run `python tools/mirror_contest
 For a private copy, run `python tools/backup_contests.py --data-dir data` as the archive service user. It checks known public PDF URLs and compares the ICPC Archives edition listings at `https://icpcarchive.github.io/` for additional PDF links. The first page dimensions classify landscape PDFs as tutorials in `.private-tutorials/`; portrait PDFs are stored as statements in `.private-pdfs/`. Existing private files are reclassified on the next backup run. The signed-in catalog lists available statements and tutorials together by contest. The private backup log reports statement and tutorial counts. Failed downloads remain visible in the backup log totals, and rerunning skips existing copies. There is a per-file limit of 80 MB and a 3 GB free-space reserve for downloads.
 
 To classify existing private files without checking the network, run `python tools/backup_contests.py --data-dir data --classify-existing-only`.
+
+Audit saved PDFs against the catalog with `python tools/audit_contest_titles.py --data-dir data`.
+The script emits JSON Lines with the catalog title, candidate headings from the first two pages or
+PDF metadata, their locations, and possible name or year discrepancies. Use `--contest <id>` to
+narrow the audit or `--all` to include records with no detected discrepancy. Scanned PDFs without a
+text layer may need manual review. The script does not modify the archive.
