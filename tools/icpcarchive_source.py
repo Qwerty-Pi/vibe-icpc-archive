@@ -31,8 +31,14 @@ class Links(HTMLParser):
         self.href = None
         self.text = []
         self.items = []
+        self.title_tag = None
+        self.title_parts = []
+        self.headings = {}
 
     def handle_starttag(self, tag, attrs):
+        if tag in {"title", "h1"} and tag not in self.headings:
+            self.title_tag = tag
+            self.title_parts = []
         attributes = dict(attrs)
         if tag in {"embed", "iframe", "object"}:
             href = attributes.get("data" if tag == "object" else "src")
@@ -43,27 +49,46 @@ class Links(HTMLParser):
             self.text = []
 
     def handle_data(self, data):
+        if self.title_tag:
+            self.title_parts.append(data)
         if self.href is not None:
             self.text.append(data)
 
     def handle_endtag(self, tag):
+        if tag == self.title_tag:
+            self.headings[tag] = " ".join("".join(self.title_parts).split())
+            self.title_tag = None
         if tag == "a" and self.href is not None:
             self.items.append((self.href, " ".join(self.text).strip()))
             self.href = None
 
 
-def page(url):
+def page_document(url):
     try:
         with public_request(url, Accept="text/html") as response:
             if response.headers.get_content_type() != "text/html":
-                return ()
+                return (), {}
             parser = Links()
             parser.feed(response.read(500_000).decode(
                 response.headers.get_content_charset() or "utf-8", errors="replace"))
-            return tuple((web_url(urljoin(response.geturl(), href)), label)
-                         for href, label in parser.items if web_url(urljoin(response.geturl(), href)))
-    except Exception:
-        return ()
+            links = tuple((target, label) for href, label in parser.items
+                          if (target := web_url(urljoin(response.geturl(), href))))
+            return links, parser.headings
+    except (OSError, ValueError, LookupError):
+        return (), {}
+
+
+def page(url):
+    return page_document(url)[0]
+
+
+def edition_name(headings):
+    for field in ("h1", "title"):
+        title = re.sub(r"\s+[—–|]\s+(?:Problems?|Problem Set|ICPC Archives)$", "",
+                       headings.get(field, ""), flags=re.I)
+        if title and not re.fullmatch(r"Problems?|Problem Set|ICPC Archives|\d{4}", title, re.I):
+            return title
+    return None
 
 
 def problem_groups(links):
@@ -215,12 +240,12 @@ def discover(contests, log=lambda _message: None, missing=None):
         if not matched and missing is None:
             continue
         links = []
-        edition_links = ()
+        edition_links, headings = (), {}
         path = unquote(urlsplit(url).path)
         if statement_link(url, label) if missing is not None else (path.lower().endswith(".pdf") and not SKIP.search(path + " " + label)):
             links.append(url)
         elif not path.lower().endswith(".pdf"):
-            edition_links = page(url)
+            edition_links, headings = page_document(url)
             for href, anchor in edition_links:
                 pdf_path = unquote(urlsplit(href).path)
                 if missing is not None:
@@ -245,7 +270,8 @@ def discover(contests, log=lambda _message: None, missing=None):
             title = " ".join(label.removeprefix("ICPC Archives ").split())
             if not words(YEAR.sub("", title)):
                 title = edition.replace("-", " ").replace("_", " ")
-            title = re.sub(r"^ICPC\s+", "", title, flags=re.I)
+            official = edition_name(headings)
+            title = official or title
             key = existing["id"] if existing else edition_id(url, year, title)
             if not key or key in missing:
                 continue
@@ -255,7 +281,8 @@ def discover(contests, log=lambda _message: None, missing=None):
             elif re.search(r"championship|continent final|eurasia final", title, re.I):
                 level = "regional-finals"
             missing[key] = {
-                "title": existing["title"] if existing else f"ICPC {title}"[:140],
+                "title": official or (existing["title"] if existing else title),
+                **({"official_title": official} if official else {}),
                 "year": year, "region": existing["region"] if existing else level,
                 "area": existing.get("area") if existing else area_label(parts[0].replace("-", " ")),
                 "source": url, "urls": links, "problems": problems,

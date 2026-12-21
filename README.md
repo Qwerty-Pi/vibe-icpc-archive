@@ -109,3 +109,6 @@ text layer may need manual review. The script does not modify the archive.
 To import additional editions from ICPC Archives, run
 `python tools/import_missing_icpcarchives.py --data-dir data`. The command compares edition names and
 years with the current catalog and merges ordered per-problem PDFs into complete booklets when every listed problem has a PDF. It records the edition page and PDF sources.
+
+Refresh published contest names without changing contest IDs or downloading PDFs with
+`python tools/refresh_contest_titles.py --data-dir data`.

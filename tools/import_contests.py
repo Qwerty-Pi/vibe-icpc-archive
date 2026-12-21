@@ -113,6 +113,9 @@ def normalise(snapshot):
             edition_years.add(year)
             parts = suffix[match.end():].strip("-_").replace("-", " ") if match else ""
             title = f"{label} {year}" + (f" ({parts.upper() if len(parts) < 4 else parts.title()})" if parts else "")
+            official = " ".join((contest.get("name") or "").split())
+            if official:
+                title = official
             urls, pages, resource = source_urls(contest)
             candidates[contest_id] = (urls, pages)
             existence = "Upcoming" if contest.get("status") == "upcoming" else "Documented"
@@ -122,6 +125,8 @@ def normalise(snapshot):
                 "source": f"{CATALOG_SOURCE}contest/{contest_id}.html",
                 "pdf_status": "Checking sources" if urls or pages else "PDF not found",
             }
+            if official:
+                row["official_title"] = official
             if contest.get("date"):
                 row["date"] = contest["date"]
             if contest.get("unconfirmed"):

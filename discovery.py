@@ -65,7 +65,7 @@ def read_json(data, name, default):
     existing = {row["id"]: row for row in contests}
     for key, row in extra.items():
         if key in existing:
-            existing[key].update({field: row[field] for field in ("source", "pdf_status", "problem_pdf_sources")
+            existing[key].update({field: row[field] for field in ("source", "pdf_status", "problem_pdf_sources", "official_title")
                                   if field in row})
         else:
             contests.append(row)
@@ -73,6 +73,8 @@ def read_json(data, name, default):
         for item in result.get(section, []):
             item["region"] = level_key(item.get("region"))
             item["area"] = area_label(item.get("area"))
+            if item.get("official_title"):
+                item["title"] = item["official_title"]
     return result
 
 
@@ -106,6 +108,8 @@ def catalog_entries(discovered, local):
         hosted = by_id.get(entry["id"]) or by_id.get(OPEN_ALIASES.get(entry["id"]))
         if hosted:
             hosted.setdefault("area", entry.get("area"))
+            if entry.get("official_title") and not hosted.get("sample"):
+                hosted["title"] = entry["official_title"]
         elif entry.get("pdf_url") and entry["existence"] != "Upcoming":
             by_id[entry["id"]] = {
                 "id": entry["id"], "title": entry["title"], "year": entry["year"],
