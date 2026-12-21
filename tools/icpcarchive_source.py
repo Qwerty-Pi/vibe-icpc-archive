@@ -2,7 +2,6 @@
 
 from collections import defaultdict
 from difflib import SequenceMatcher
-from hashlib import sha256
 from html.parser import HTMLParser
 import re
 from urllib.parse import unquote, urljoin, urlsplit
@@ -109,6 +108,23 @@ def similarity(left, right):
     return overlap * 0.75 + SequenceMatcher(None, " ".join(sorted(a)), " ".join(sorted(b))).ratio() * 0.25
 
 
+
+def edition_id(url, year):
+    """Use the edition location and keep division qualifiers before the year."""
+    parts = unquote(urlsplit(url).path).strip("/").split("/")
+    edition_index = next((i for i, part in enumerate(parts) if YEAR.search(part)), None)
+    if edition_index is None:
+        return None
+    edition = parts[edition_index].rsplit(".", 1)[0]
+    location = YEAR.sub("", edition).lower()
+    location = re.sub(r"\b(?:the|acm|icpc|asia|programming|regional|contest)\b", "", location)
+    location = re.sub(r"[^a-z0-9]+", "-", location).strip("-")
+    if not location and edition_index:
+        location = re.sub(r"[^a-z0-9]+", "-", parts[edition_index - 1].lower()).strip("-")
+    result = f"{location[:69].rstrip('-')}-{year}"
+    return result if location and VALID_ID.fullmatch(result) else None
+
+
 def discover(contests, log=lambda _message: None, missing=None):
     """Find PDF sources for known editions, or fill the missing-edition mapping."""
     root = page(BASE)
@@ -192,10 +208,8 @@ def discover(contests, log=lambda _message: None, missing=None):
                         break
             if not edition or not (links or problems):
                 continue
-            identity = "/".join(parts[:parts.index(edition) + 1])
-            id_part = re.sub(r"[^a-z0-9]+", "-", identity.lower()).strip("-")[:52].rstrip("-")
-            suffix = sha256(identity.encode()).hexdigest()[:8]
-            if not VALID_ID.fullmatch(id_part):
+            key = existing["id"] if existing else edition_id(url, year)
+            if not key or key in missing:
                 continue
             title = " ".join(label.removeprefix("ICPC Archives ").split())
             if not words(YEAR.sub("", title)):
@@ -206,7 +220,6 @@ def discover(contests, log=lambda _message: None, missing=None):
                 level = "world-finals"
             elif re.search(r"championship|continent final|eurasia final", title, re.I):
                 level = "regional-finals"
-            key = existing["id"] if existing else f"icpcarchives-{id_part}-{suffix}"
             missing[key] = {
                 "title": existing["title"] if existing else f"ICPC {title}"[:140],
                 "year": year, "region": existing["region"] if existing else level,

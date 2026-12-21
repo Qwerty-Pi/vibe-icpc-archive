@@ -3,6 +3,7 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import fcntl
+import os
 from io import BytesIO
 import shutil
 from pathlib import Path
@@ -13,7 +14,7 @@ from pypdf import PdfReader, PdfWriter
 
 from backup_contests import DISK_RESERVE, MAX_BYTES, fetch_pdf
 from discovery import ARCHIVES_FILE, CATALOG_FILE, PRIVATE_PROGRESS_FILE, STATEMENT_DIRECTORIES, read_json, saved_files
-from icpcarchive_source import discover, problem_pdf_links
+from icpcarchive_source import discover, edition_id, problem_pdf_links
 from import_contests import public_request, utc_now, write_json
 
 
@@ -115,10 +116,39 @@ def run(data, directory, workers):
            f"{progress['unavailable']} candidate downloads did not yield a statement.")
 
 
+
+def rename_existing(data, directory):
+    records = read_json(data, ARCHIVES_FILE, {})
+    renamed = 0
+    for old_id, record in list(records.items()):
+        if not old_id.startswith("icpcarchives-"):
+            continue
+        new_id = edition_id(record["source"], record["year"])
+        source = directory / f"{old_id}.pdf"
+        if not new_id or not source.is_file():
+            continue
+        target = directory / f"{new_id}.pdf"
+        existing = list(saved_files(data, STATEMENT_DIRECTORIES, target.name))
+        if new_id in records or any(not path.samefile(source) for path in existing):
+            print(f"Skipped {old_id}: {new_id} is already in use.", flush=True)
+            continue
+        if not target.exists():
+            os.link(source, target)
+        records[new_id] = dict(record, id=new_id)
+        del records[old_id]
+        write_json(data / ARCHIVES_FILE, records)
+        source.unlink()
+        renamed += 1
+        print(f"{old_id} -> {new_id}", flush=True)
+    print(f"Renamed {renamed} imported editions.", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-dir", type=Path, default=Path("data"))
     parser.add_argument("--workers", type=int, choices=range(1, 17), default=8)
+    parser.add_argument("--rename-existing-only", action="store_true",
+                        help="Rename previously imported booklets to location-year IDs.")
     args = parser.parse_args()
     data = args.data_dir.resolve()
     directory = data / ".private-pdfs"
@@ -128,7 +158,10 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise SystemExit("An ICPC Archives comparison is already running.")
-        run(data, directory, args.workers)
+        if args.rename_existing_only:
+            rename_existing(data, directory)
+        else:
+            run(data, directory, args.workers)
 
 
 if __name__ == "__main__":
