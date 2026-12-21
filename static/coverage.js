@@ -2,8 +2,6 @@
 
 const $ = (id) => document.getElementById(id);
 const filters = ["coverage-year", "coverage-tier", "coverage-area", "coverage-pdf", "coverage-search", "coverage-gaps"];
-const state = $("run-state");
-const bar = $("progress-bar");
 let coverage;
 let loaded = false;
 let progressSignature;
@@ -32,58 +30,25 @@ async function request(path) {
   return response.json();
 }
 
-function updateProgress(progress) {
-  state.textContent = progress.state || "Not started";
-  $("progress-summary").textContent = progress.total
-    ? `${progress.processed} of ${progress.total} contest records processed · ${progress.linked} external PDFs verified · ${progress.checked} PDF URLs checked`
-    : "Import events will appear here when a run starts.";
-  bar.hidden = !progress.total;
-  if (progress.total) {
-    bar.max = progress.total;
-    bar.value = progress.processed;
-  }
-  renderLog("progress-log", progress.events);
-}
-
-function updateMirror(mirror = {}) {
-  $("mirror-state").textContent = mirror.state || "Not started";
-  $("mirror-summary").textContent = mirror.total
-    ? `${mirror.processed} of ${mirror.total} PDFs checked · ${mirror.mirrored} mirrored · ${mirror.unconfirmed} without a confirmed license · ${mirror.unavailable} unavailable`
-    : "Mirroring events will appear here when a run starts.";
-  const progress = $("mirror-bar");
-  progress.hidden = !mirror.total;
-  if (mirror.total) {
-    progress.max = mirror.total;
-    progress.value = mirror.processed;
-  }
-  renderLog("mirror-log", mirror.events);
-}
-
-function updateBackup(backup = {}) {
-  $("backup-state").textContent = backup.state || "Not started";
-  $("backup-summary").textContent = backup.total
-    ? `${backup.processed} of ${backup.total} editions checked · ${backup.saved} statements saved · ${backup.tutorial_saved || 0} tutorials saved · ${backup.existing} statements already backed up · ${backup.tutorial_existing || 0} tutorials already backed up · ${backup.unavailable} unavailable`
-    : "Backup events will appear here when a run starts.";
-  const progress = $("backup-bar");
-  progress.hidden = !backup.total;
-  if (backup.total) {
-    progress.max = backup.total;
-    progress.value = backup.processed;
-  }
-  renderLog("backup-log", (backup.events || []).map((event) => ({
-    ...event, message: event.message.replace(/\bprivately\b/gi, "locally").replace(/\bprivate\s+/gi, "")
-  })));
-}
-
-function renderLog(id, records) {
-  const events = (records || []).slice().reverse().map((event) => {
+function updateLog(progress) {
+  const sources = [
+    ["Import", progress.events],
+    ["Mirror", progress.mirror?.events],
+    ["Backup", progress.private_backup?.events]
+  ];
+  const events = sources.flatMap(([source, records]) =>
+    (records || []).map((record) => ({...record, source}))
+  );
+  events.sort((left, right) => Date.parse(right.at) - Date.parse(left.at));
+  $("log-status").textContent = events.length ? "" : "No activity recorded yet.";
+  $("activity-log").replaceChildren(...events.map((event) => {
     const row = tag("li");
-    const time = tag("time", new Date(event.at).toLocaleTimeString());
+    const time = tag("time", new Date(event.at).toLocaleString());
     time.dateTime = event.at;
-    row.append(time, tag("span", event.message));
+    const message = event.message.replace(/\bprivately\b/gi, "locally").replace(/\bprivate\s+/gi, "");
+    row.append(time, tag("span", `${event.source} · ${message}`));
     return row;
-  });
-  $(id).replaceChildren(...events);
+  }));
 }
 
 function chooseOptions(control, labels, first, before) {
@@ -221,9 +186,7 @@ async function refresh() {
     const progress = await request("coverage/progress");
     const signature = [progress.updated_at, progress.state, progress.processed, progress.mirror?.updated_at, progress.private_backup?.updated_at].join("/");
     if (!loaded || signature !== progressSignature) {
-      updateProgress(progress);
-      updateMirror(progress.mirror);
-      updateBackup(progress.private_backup);
+      updateLog(progress);
       coverage = await request("coverage");
       const year = $("coverage-year");
       if (coverage.years.length) {
@@ -239,7 +202,7 @@ async function refresh() {
       render();
     }
   } catch (error) {
-    $("progress-summary").textContent = error.message + " Retrying…";
+    $("log-status").textContent = error.message + " Retrying…";
   } finally {
     refreshing = false;
   }
