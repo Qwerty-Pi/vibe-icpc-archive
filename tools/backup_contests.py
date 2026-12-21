@@ -13,10 +13,10 @@ import time
 
 from pypdf import PdfReader
 
-from discovery import OPEN_ALIASES, PRIVATE_DIRECTORY, PRIVATE_PROGRESS_FILE, read_json
 from import_contests import (
     CATALOG_FILE, CATALOG_SOURCE, VALID_ID, normalise, public_request, utc_now, write_json,
 )
+from discovery import OPEN_ALIASES, PRIVATE_DIRECTORY, PRIVATE_PROGRESS_FILE, read_json
 
 MAX_BYTES = 80 * 1024 * 1024
 DISK_RESERVE = 3 * 1024**3

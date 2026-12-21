@@ -23,6 +23,11 @@ jobs:
       - run: node --check static/archive.js
       - run: node --check static/coverage.js
       - run: python -m unittest discover -s tests -v
+      - name: Check import and backup entry points
+        run: |
+          python tools/import_contests.py --help
+          python tools/mirror_contests.py --help
+          python tools/backup_contests.py --help
 
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
