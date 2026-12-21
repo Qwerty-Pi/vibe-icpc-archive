@@ -17,15 +17,9 @@ from pypdf import PdfReader
 from werkzeug.security import check_password_hash
 
 from discovery import (
-<<<<<<< HEAD
-    CATALOG_FILE, CATALOG_SOURCE, MIRROR_PROGRESS_FILE, OPEN_ALIASES, PRIVATE_DIRECTORY, PRIVATE_PROGRESS_FILE,
-    PRIVATE_TUTORIAL_DIRECTORY, PROGRESS_FILE, catalog_entries, coverage_rows, coverage_summary,
-    private_pdf_ids, private_tutorial_ids, read_json,
-=======
-    CATALOG_FILE, CATALOG_SOURCE, MIRROR_PROGRESS_FILE, OPEN_ALIASES, STATEMENT_DIRECTORY, PRIVATE_PROGRESS_FILE,
-    TUTORIAL_DIRECTORY, PROGRESS_FILE, catalog_entries, coverage_rows, coverage_summary,
-    statement_pdf_ids, tutorial_pdf_ids, read_json,
->>>>>>> 3abc7b5 (init)
+    CATALOG_FILE, CATALOG_SOURCE, MIRROR_PROGRESS_FILE, OPEN_ALIASES, PRIVATE_PROGRESS_FILE, STATEMENT_DIRECTORIES,
+    TUTORIAL_DIRECTORIES, PROGRESS_FILE, catalog_entries, coverage_rows, coverage_summary,
+    read_json, saved_files, statement_pdf_ids, tutorial_pdf_ids,
 )
 
 ROOT = Path(__file__).resolve().parent
@@ -191,10 +185,15 @@ def create_app(data_dir=None):
             return read_json(data, path.with_suffix(".json"), None)
         return None
 
+    tutorial_folders = tuple(data / directory for directory in TUTORIAL_DIRECTORIES)
+
+    def is_tutorial_path(path):
+        return any(path.is_relative_to(folder) for folder in tutorial_folders)
+
     def sync_directory():
         candidates = []
         for folder, directories, files in os.walk(data):
-            if Path(folder) == tutorial_directory(data):
+            if is_tutorial_path(Path(folder)):
                 directories.clear()
                 continue
             directories[:] = [name for name in directories if not name.startswith(".")]
@@ -372,8 +371,8 @@ def create_app(data_dir=None):
     def statement_pdf(contest_id):
         if not ID_PATTERN.fullmatch(contest_id):
             abort(404)
-        path = data / STATEMENT_DIRECTORY / f"{contest_id}.pdf"
-        if not path.is_file() or path.resolve() != path:
+        path = next(saved_files(data, STATEMENT_DIRECTORIES, f"{contest_id}.pdf"), None)
+        if path is None:
             abort(404)
         return send_file(path, mimetype="application/pdf", download_name=f"{contest_id}.pdf",
                          as_attachment=request.path.startswith("/admin/private-pdfs/") or request.args.get("download") == "1",
@@ -384,8 +383,8 @@ def create_app(data_dir=None):
     def tutorial_pdf(contest_id):
         if not ID_PATTERN.fullmatch(contest_id):
             abort(404)
-        path = data / TUTORIAL_DIRECTORY / f"{contest_id}.pdf"
-        if not path.is_file() or path.resolve() != path:
+        path = next(saved_files(data, TUTORIAL_DIRECTORIES, f"{contest_id}.pdf"), None)
+        if path is None:
             abort(404)
         return send_file(path, mimetype="application/pdf", download_name=f"{contest_id}-tutorial.pdf",
                          as_attachment=True, max_age=0)
@@ -396,7 +395,7 @@ def create_app(data_dir=None):
         catalog = read_json(data, CATALOG_FILE, {"contests": [], "series": []})
         with database() as db:
             local = [dict(row) for row in db.execute("SELECT * FROM contests")
-                     if (data / row["path"]).is_file() and not (data / row["path"]).is_relative_to(tutorial_directory(data))]
+                     if (data / row["path"]).is_file() and not is_tutorial_path(data / row["path"])]
         rows = coverage_rows(catalog["contests"], local)
         saved = statement_pdf_ids(data)
         tutorials = tutorial_pdf_ids(data)
@@ -419,7 +418,7 @@ def create_app(data_dir=None):
         catalog = read_json(data, CATALOG_FILE, {"contests": []})
         with database() as db:
             local = [public(row) for row in db.execute("SELECT * FROM contests")
-                     if (data / row["path"]).is_file()]
+                     if (data / row["path"]).is_file() and not is_tutorial_path(data / row["path"])]
         statements = statement_pdf_ids(data)
         tutorials = tutorial_pdf_ids(data)
         editions = catalog["contests"]
@@ -447,6 +446,10 @@ def create_app(data_dir=None):
             if contest_id in statements:
                 entry["statement_url"] = url_for("statement_pdf", contest_id=contest_id)
             if contest_id in tutorials:
+                if contest_id not in statements and not entry.get("filename") and any(
+                    saved_files(data, TUTORIAL_DIRECTORIES, f"{contest_id}.reclassified")
+                ):
+                    entry.pop("pdf_url", None)
                 entry["tutorial_url"] = url_for("tutorial_pdf", contest_id=contest_id)
         return list(entries.values())
 
@@ -466,7 +469,7 @@ def create_app(data_dir=None):
         with database() as db:
             row = get_contest(db, contest_id)
         path = data / row["path"]
-        if not path.is_file() or path.resolve() != path or path.is_relative_to(tutorial_directory(data)):
+        if not path.is_file() or path.resolve() != path or is_tutorial_path(path):
             abort(404)
         return send_file(path, mimetype="application/pdf", download_name=row["filename"],
                          as_attachment=request.args.get("download") == "1", max_age=0)

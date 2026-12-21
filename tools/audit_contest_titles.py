@@ -12,7 +12,7 @@ from pypdf import PdfReader
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from discovery import (  # noqa: E402
-    CATALOG_FILE, PRIVATE_DIRECTORY, tutorial_pdf_DIRECTORY, read_json,
+    CATALOG_FILE, STATEMENT_DIRECTORIES, TUTORIAL_DIRECTORIES, read_json, saved_files,
 )
 
 YEAR = re.compile(r"\b(?:19|20)\d{2}\b")
@@ -109,11 +109,9 @@ def documents(data):
                 if path.is_relative_to(data) and path.is_file():
                     yield contest_id, path, title, year
                 expected.setdefault(contest_id, (title, year))
-    for folder in (PRIVATE_DIRECTORY, tutorial_pdf_DIRECTORY):
-        for path in sorted((data / folder).glob("*.pdf")):
-            if path.is_file() and path.resolve() == path:
-                title, year = expected.get(path.stem, (None, None))
-                yield path.stem, path, title, year
+    for path in sorted(saved_files(data, STATEMENT_DIRECTORIES + TUTORIAL_DIRECTORIES, "*.pdf")):
+        title, year = expected.get(path.stem, (None, None))
+        yield path.stem, path, title, year
 
 
 def main():

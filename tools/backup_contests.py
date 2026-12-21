@@ -18,11 +18,7 @@ from import_contests import (
     CATALOG_FILE, CATALOG_SOURCE, VALID_ID, normalise, public_request, utc_now, write_json,
 )
 from discovery import (
-<<<<<<< HEAD
-    OPEN_ALIASES, PRIVATE_DIRECTORY, PRIVATE_PROGRESS_FILE, PRIVATE_TUTORIAL_DIRECTORY, read_json,
-=======
-    OPEN_ALIASES, PRIVATE_DIRECTORY, PRIVATE_PROGRESS_FILE, tutorial_pdf_DIRECTORY, read_json,
->>>>>>> 3abc7b5 (init)
+    OPEN_ALIASES, PRIVATE_PROGRESS_FILE, STATEMENT_DIRECTORY, TUTORIAL_DIRECTORY, read_json,
 )
 from icpcarchive_source import discover as discover_icpcarchive
 
@@ -241,12 +237,8 @@ def main():
     if not 1 <= args.workers <= 16:
         parser.error("--workers must be between 1 and 16")
     data = args.data_dir.resolve()
-    directory = data / PRIVATE_DIRECTORY
-<<<<<<< HEAD
-    tutorial_directory = data / PRIVATE_TUTORIAL_DIRECTORY
-=======
-    tutorial_directory = data / tutorial_pdf_DIRECTORY
->>>>>>> 3abc7b5 (init)
+    directory = data / STATEMENT_DIRECTORY
+    tutorial_directory = data / TUTORIAL_DIRECTORY
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     tutorial_directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     with (directory / ".lock").open("w") as lock:
