@@ -417,6 +417,8 @@ def create_app(data_dir=None):
             if contest_id in statements or contest_id in tutorials:
                 alias = OPEN_ALIASES.get(contest_id)
                 if alias in entries:
+                    if contest_id in statements:
+                        entries[alias]["statement_url"] = url_for("private_pdf", contest_id=contest_id)
                     if contest_id in tutorials:
                         entries[alias]["tutorial_url"] = url_for("private_tutorial", contest_id=contest_id)
                     continue
@@ -426,7 +428,11 @@ def create_app(data_dir=None):
                     key: row.get(key) for key in ("id", "title", "year", "region", "area", "source", "pdf_url")
                 }
         for contest_id, entry in entries.items():
-            if contest_id in statements and ("filename" not in entry or entry.get("pdf_url")):
+            if entry.get("pdf_url"):
+                entry["source_pdf_url"] = entry["pdf_url"]
+            elif entry.get("attribution"):
+                entry["source_pdf_url"] = entry["attribution"]["url"]
+            if contest_id in statements:
                 entry["statement_url"] = url_for("private_pdf", contest_id=contest_id)
             if contest_id in tutorials:
                 entry["tutorial_url"] = url_for("private_tutorial", contest_id=contest_id)
