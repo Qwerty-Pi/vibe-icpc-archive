@@ -10,6 +10,7 @@ const error = $("#modal-error");
 const search = $("#search");
 const year = $("#year");
 const region = $("#region");
+const area = $("#area");
 const status = $("#archive-status");
 const canManage = document.body.dataset.canManage === "true";
 const imageDir = "/static/";
@@ -162,6 +163,7 @@ function render() {
   const matches = contests.filter((contest) =>
     (!year.value || String(contest.year) === year.value) &&
     (!region.value || contest.region === region.value) &&
+    (!area.value || contest.area === area.value) &&
     (!query || [contest.title, contest.id, contest.filename, contest.region, LevelLabels[contest.region], contest.area]
       .some((value) => (value || "").toLowerCase().includes(query)))
   );
@@ -211,6 +213,11 @@ async function loadContests() {
   const years = [...new Set(contests.map((contest) => contest.year).filter(Boolean))].sort((a, b) => b - a);
   year.replaceChildren(new Option("All years", ""), ...years.map((value) => new Option(value)));
   if (years.includes(Number(previous))) year.value = previous;
+  const previousArea = area.value;
+  const areas = [...new Set(contests.map((contest) => contest.area).filter(Boolean))]
+    .sort((left, right) => left.localeCompare(right));
+  area.replaceChildren(new Option("All regions", ""), ...areas.map((value) => new Option(value, value)));
+  if (areas.includes(previousArea)) area.value = previousArea;
   render();
 }
 
@@ -472,7 +479,7 @@ function resetPage() {
 }
 
 search.addEventListener("input", resetPage);
-[year, region].forEach((field) => field.addEventListener("change", resetPage));
+[year, region, area].forEach((field) => field.addEventListener("change", resetPage));
 
 loadContests().then(() => {
   const requested = new URLSearchParams(location.search).get("contest");
