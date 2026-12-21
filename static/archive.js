@@ -10,7 +10,6 @@ const error = $("#modal-error");
 const search = $("#search");
 const year = $("#year");
 const region = $("#region");
-const sort = $("#sort");
 const status = $("#archive-status");
 const canManage = document.body.dataset.canManage === "true";
 let contests = [];
@@ -137,9 +136,8 @@ function render() {
   );
   matches.sort((left, right) => {
     const alpha = left.title.localeCompare(right.title);
-    if (sort.value === "title") return alpha;
     if (!left.year || !right.year) return Number(Boolean(right.year)) - Number(Boolean(left.year)) || alpha;
-    return (sort.value === "oldest" ? left.year - right.year : right.year - left.year) || alpha;
+    return right.year - left.year || alpha;
   });
   $("#collection-total").textContent = contests.length + (contests.length === 1 ? " contest" : " contests");
   const totalPages = Math.ceil(matches.length / pageSize);
@@ -443,7 +441,7 @@ function resetPage() {
 }
 
 search.addEventListener("input", resetPage);
-[year, region, sort].forEach((field) => field.addEventListener("change", resetPage));
+[year, region].forEach((field) => field.addEventListener("change", resetPage));
 
 loadContests().then(() => {
   const requested = new URLSearchParams(location.search).get("contest");
