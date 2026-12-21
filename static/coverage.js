@@ -42,14 +42,32 @@ function updateProgress(progress) {
     bar.max = progress.total;
     bar.value = progress.processed;
   }
-  const events = (progress.events || []).slice().reverse().map((event) => {
+  renderLog("progress-log", progress.events);
+}
+
+function updateMirror(mirror = {}) {
+  $("mirror-state").textContent = mirror.state || "Not started";
+  $("mirror-summary").textContent = mirror.total
+    ? `${mirror.processed} of ${mirror.total} PDFs checked · ${mirror.mirrored} mirrored · ${mirror.unconfirmed} without a confirmed license · ${mirror.unavailable} unavailable`
+    : "Mirroring events will appear here when a run starts.";
+  const progress = $("mirror-bar");
+  progress.hidden = !mirror.total;
+  if (mirror.total) {
+    progress.max = mirror.total;
+    progress.value = mirror.processed;
+  }
+  renderLog("mirror-log", mirror.events);
+}
+
+function renderLog(id, records) {
+  const events = (records || []).slice().reverse().map((event) => {
     const row = tag("li");
     const time = tag("time", new Date(event.at).toLocaleTimeString());
     time.dateTime = event.at;
     row.append(time, tag("span", event.message));
     return row;
   });
-  $("progress-log").replaceChildren(...events);
+  $(id).replaceChildren(...events);
 }
 
 function chooseOptions(control, labels, first, before) {
@@ -183,9 +201,10 @@ async function refresh() {
   refreshing = true;
   try {
     const progress = await request("coverage/progress");
-    const signature = [progress.updated_at, progress.state, progress.processed].join("/");
+    const signature = [progress.updated_at, progress.state, progress.processed, progress.mirror?.updated_at].join("/");
     if (!loaded || signature !== progressSignature) {
       updateProgress(progress);
+      updateMirror(progress.mirror);
       coverage = await request("coverage");
       const year = $("coverage-year");
       if (coverage.years.length) {

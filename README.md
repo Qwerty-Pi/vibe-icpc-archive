@@ -93,3 +93,5 @@ python tools/import_contests.py --data-dir data --resume
 ```
 
 The resume form retains verified links and searches the unresolved editions. The importer writes the catalogue and recent progress to hidden JSON files in the data directory, so code deploys and application restarts preserve them.
+
+To preserve externally linked booklets locally, run `python tools/mirror_contests.py --data-dir data` after discovery. The script downloads each candidate to temporary storage, checks the PDF's opening pages for a booklet-wide CC BY or CC BY-SA notice, and publishes verified files with their source and attribution. Use `--contest <id>` to check a particular edition. PDFs without a verified redistribution notice keep their external links. The admin coverage page reports mirroring progress separately from URL discovery.

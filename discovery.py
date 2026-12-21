@@ -5,6 +5,7 @@ from collections import Counter
 
 CATALOG_FILE = ".contest-catalogue.json"
 PROGRESS_FILE = ".contest-discovery-progress.json"
+MIRROR_PROGRESS_FILE = ".contest-mirror-progress.json"
 CATALOG_SOURCE = "https://icpc-contest-archive.github.io/contests/"
 TIERS = {
     "world-finals": "World Finals",

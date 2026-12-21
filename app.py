@@ -16,7 +16,7 @@ from flask import Flask, abort, jsonify, redirect, render_template, request, sen
 from pypdf import PdfReader
 from werkzeug.security import check_password_hash
 
-from discovery import CATALOG_FILE, CATALOG_SOURCE, PROGRESS_FILE, catalog_entries, coverage_rows, coverage_summary, read_json
+from discovery import CATALOG_FILE, CATALOG_SOURCE, MIRROR_PROGRESS_FILE, PROGRESS_FILE, catalog_entries, coverage_rows, coverage_summary, read_json
 
 ROOT = Path(__file__).resolve().parent
 REGIONS = ("World Finals", "Super-regional", "Regional", "Subregional", "Practice", "Other")
@@ -173,6 +173,14 @@ def create_app(data_dir=None):
         )""")
         db.execute("CREATE TABLE IF NOT EXISTS imported (path TEXT PRIMARY KEY)")
 
+    def licensed_source(relative):
+        if relative in open_contests:
+            return open_contests[relative]
+        path = Path(relative)
+        if path.parent == Path("mirrors"):
+            return read_json(data, path.with_suffix(".json"), None)
+        return None
+
     def sync_directory():
         candidates = []
         for path in data.rglob("*"):
@@ -189,7 +197,7 @@ def create_app(data_dir=None):
             try:
                 with path.open("rb") as stream:
                     inferred = inspect_pdf(stream, path.name)
-                source = open_contests.get(relative)
+                source = licensed_source(relative)
                 if source:
                     inferred.update({key: source[key] for key in ("title", "id", "year", "region")})
             except (Invalid, OSError) as exc:
@@ -202,6 +210,8 @@ def create_app(data_dir=None):
             existing = {row[0] for row in db.execute("SELECT id FROM contests")}
             for relative, path, inferred in pending:
                 if not db.execute("INSERT OR IGNORE INTO imported VALUES (?)", (relative,)).rowcount:
+                    continue
+                if relative.startswith("mirrors/") and inferred["id"] in existing:
                     continue
                 contest_id = next_id(inferred["id"], existing)
                 existing.add(contest_id)
@@ -220,7 +230,7 @@ def create_app(data_dir=None):
 
     def public(row):
         result = {key: row[key] for key in row.keys() if key != "path"}
-        source = open_contests.get(row["path"])
+        source = licensed_source(row["path"])
         if source:
             result["attribution"] = {key: source[key] for key in ("credit", "url", "license", "license_url")}
         return result
@@ -335,7 +345,9 @@ def create_app(data_dir=None):
 
     @app.get("/admin/api/coverage/progress")
     def coverage_progress():
-        return jsonify(read_json(data, PROGRESS_FILE, {"state": "Not started", "events": []}))
+        scan = read_json(data, PROGRESS_FILE, {"state": "Not started", "events": []})
+        scan["mirror"] = read_json(data, MIRROR_PROGRESS_FILE, {"state": "Not started", "events": []})
+        return jsonify(scan)
 
     @app.get("/admin/api/coverage")
     def coverage_data():

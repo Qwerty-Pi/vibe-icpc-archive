@@ -122,6 +122,19 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(coverage["unknown-2005"]["pdf_status"], "PDF not found")
         self.assertEqual(coverage["nwerc-2025"]["pdf_status"], "Hosted PDF")
 
+        mirror = self.data / "mirrors"
+        mirror.mkdir()
+        shutil.copyfile(PDF, mirror / "euc-2025.pdf")
+        metadata = {**rows[1], "credit": "Contest jury", "url": rows[1]["pdf_url"],
+                    "license": "CC BY-SA 4.0", "license_url": "https://creativecommons.org/licenses/by-sa/4.0/"}
+        (mirror / "euc-2025.json").write_text(json.dumps(metadata), encoding="utf-8")
+        public = {row["id"]: row for row in self.client.get("/api/contests").json}
+        self.assertEqual(len(public), 2)
+        self.assertNotIn("pdf_url", public["euc-2025"])
+        self.assertEqual(public["euc-2025"]["attribution"]["credit"], "Contest jury")
+        with self.client.get("/api/contests/euc-2025/pdf") as response:
+            self.assertEqual(response.data, self.pdf)
+
     def test_discovers_and_serves_pdfs_from_data_directory(self):
         shutil.copyfile(PDF, self.data / PDF.name)
         contest, = self.client.get("/api/contests").get_json()
