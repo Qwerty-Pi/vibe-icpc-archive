@@ -39,7 +39,7 @@ def redistribution_license(reader):
     }
 
 
-def mirror(directory, entry):
+def mirror(directory, entry, publisher):
     contest_id = entry["id"]
     if not VALID_ID.fullmatch(contest_id):
         return "unavailable"
@@ -50,7 +50,7 @@ def mirror(directory, entry):
     stage = None
     try:
         start = time.monotonic()
-        with public_request(entry["pdf_url"]) as response:
+        with public_request(publisher["url"] if publisher else entry["pdf_url"]) as response:
             length = response.headers.get("Content-Length")
             if length and int(length) > MAX_BYTES:
                 return "unavailable"
@@ -62,7 +62,6 @@ def mirror(directory, entry):
                     if received > MAX_BYTES or time.monotonic() - start > 45:
                         return "unavailable"
                     target.write(chunk)
-            resolved_url = response.geturl()
         with stage.open("rb") as stream:
             if not stream.read(1024).lstrip().startswith(b"%PDF-"):
                 return "unavailable"
@@ -70,12 +69,13 @@ def mirror(directory, entry):
             reader = PdfReader(stream)
             if reader.is_encrypted or not reader.pages:
                 return "unavailable"
-            license_terms = redistribution_license(reader)
+            license_terms = publisher or redistribution_license(reader)
         if not license_terms:
             return "unconfirmed"
-        write_json(sidecar, {**license_terms, "url": resolved_url, "id": contest_id,
+        write_json(sidecar, {"url": entry.get("pdf_url"), "id": contest_id,
                             "credit": entry["title"] + " organizers and problem authors",
-                            "title": entry["title"], "region": entry["region"], "year": entry["year"]})
+                            **license_terms, "title": entry["title"],
+                            "region": entry["region"], "year": entry["year"]})
         os.link(stage, pdf_path)
         return "mirrored"
     except FileExistsError:
@@ -96,13 +96,17 @@ def existing_pdfs(data):
                 if (data / relative).is_file()}
 
 
-def mirror_selected(data, workers, selected):
+def mirror_selected(data, workers, selected, publisher_only):
     catalog = read_json(data, CATALOG_FILE, {"contests": []})
     if not catalog["contests"]:
         raise SystemExit("Run contest discovery before mirroring PDFs.")
     current = existing_pdfs(data)
+    manifest = Path(__file__).resolve().parents[1] / "data" / "publisher-licenses.json"
+    publishers = {row["id"]: row for row in json.loads(manifest.read_text(encoding="utf-8"))}
     entries = [row for row in catalog["contests"]
-               if row.get("pdf_url") and row["existence"] != "Upcoming" and not row.get("subset_of")
+               if (row.get("pdf_url") or row["id"] in publishers)
+               and (not publisher_only or row["id"] in publishers)
+               and row["existence"] != "Upcoming" and not row.get("subset_of")
                and row["id"] not in current and OPEN_ALIASES.get(row["id"]) not in current
                and (not selected or row["id"] in selected)]
     entries.sort(key=lambda row: (row["year"], row["id"]), reverse=True)
@@ -116,10 +120,13 @@ def mirror_selected(data, workers, selected):
         progress["events"] = [*progress["events"], {"at": progress["updated_at"], "message": message}][-45:]
         write_json(data / MIRROR_PROGRESS_FILE, progress)
 
-    report(f"Checking redistribution notices in {len(entries):,} externally hosted PDFs.")
+    earlier = read_json(data, MIRROR_PROGRESS_FILE, {})
+    if earlier.get("state") == "Complete":
+        report(f"Previous pass checked {earlier['processed']:,} PDFs and mirrored {earlier['mirrored']:,}.")
+    report(f"Checking redistribution notices for {len(entries):,} externally hosted PDFs.")
     updated = time.monotonic()
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        active = {pool.submit(mirror, directory, entry): entry["id"] for entry in entries}
+        active = {pool.submit(mirror, directory, entry, publishers.get(entry["id"])): entry["id"] for entry in entries}
         while active:
             done, _ = wait(active, timeout=4, return_when=FIRST_COMPLETED)
             for future in done:
@@ -143,11 +150,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-dir", type=Path, default=Path(os.environ.get("ICPC_DATA_DIR", "data")))
     parser.add_argument("--workers", type=int, default=8)
+    parser.add_argument("--publisher-licenses", action="store_true", help="Check only booklets with documented publisher permission.")
     parser.add_argument("--contest", action="append", default=[], help="Check only a specified catalog ID; repeatable.")
     args = parser.parse_args()
     if not 1 <= args.workers <= 16:
         parser.error("--workers must be between 1 and 16")
-    mirror_selected(args.data_dir, args.workers, set(args.contest))
+    mirror_selected(args.data_dir, args.workers, set(args.contest), args.publisher_licenses)
 
 
 if __name__ == "__main__":

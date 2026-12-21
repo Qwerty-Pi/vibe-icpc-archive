@@ -178,7 +178,7 @@ def verify_pdf(url):
     try:
         with public_request(url, Range="bytes=0-1023") as response:
             if response.read(1024).lstrip().startswith(b"%PDF-"):
-                return web_url(response.geturl())
+                return web_url(url)
     except (HTTPError, URLError, OSError, ValueError):
         pass
     return None
@@ -276,7 +276,9 @@ class ImportRun:
         catalog = {"source": CATALOG_SOURCE, "upstream_generated": snapshot.get("generated"),
                    "contests": rows, "series": groups}
         previous = read_json(self.directory, CATALOG_FILE, {"contests": []}) if resume else {"contests": []}
-        verified = {row["id"]: row["pdf_url"] for row in previous["contests"] if row.get("pdf_url")}
+        verified = {row["id"]: row["pdf_url"] for row in previous["contests"]
+                    if row.get("pdf_url") and urlsplit(row["pdf_url"]).hostname not in
+                    {"objects.githubusercontent.com", "release-assets.githubusercontent.com"}}
         pending = []
         for row in rows:
             if row["id"] in verified:

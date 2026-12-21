@@ -1,0 +1,82 @@
+[
+  {
+    "id": "nordic-2012",
+    "url": "https://github.com/icpc/ncpc-web/releases/download/ncpc2012-data/ncpc2012problems.pdf",
+    "evidence_url": "https://nordic.icpc.io/ncpc2012/",
+    "credit": "NCPC 2012 jury",
+    "license": "CC BY-SA 2.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/2.0/"
+  },
+  {
+    "id": "nordic-2013",
+    "url": "https://github.com/icpc/ncpc-web/releases/download/ncpc2013-data/ncpc2013problems.pdf",
+    "evidence_url": "https://nordic.icpc.io/ncpc2013/",
+    "credit": "NCPC 2013 jury",
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0/"
+  },
+  {
+    "id": "nordic-2014",
+    "url": "https://github.com/icpc/ncpc-web/releases/download/ncpc2014-data/ncpc2014problems.pdf",
+    "evidence_url": "https://nordic.icpc.io/ncpc2014/",
+    "credit": "NCPC 2014 jury",
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0/"
+  },
+  {
+    "id": "nordic-2015",
+    "url": "https://github.com/icpc/ncpc-web/releases/download/ncpc2015-data/ncpc2015problems.pdf",
+    "evidence_url": "https://nordic.icpc.io/ncpc2015/",
+    "credit": "NCPC 2015 jury",
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0/"
+  },
+  {
+    "id": "nordic-2016",
+    "url": "https://github.com/icpc/ncpc-web/releases/download/ncpc2016-data/ncpc2016problems.pdf",
+    "evidence_url": "https://nordic.icpc.io/ncpc2016/",
+    "credit": "NCPC 2016 jury",
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0/"
+  },
+  {
+    "id": "nordic-2017",
+    "url": "https://github.com/icpc/ncpc-web/releases/download/ncpc2017-data/ncpc2017problems.pdf",
+    "evidence_url": "https://nordic.icpc.io/ncpc2017/",
+    "credit": "NCPC 2017 jury",
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0/"
+  },
+  {
+    "id": "nordic-2018",
+    "url": "https://github.com/icpc/ncpc-web/releases/download/ncpc2018-data/ncpc2018problems.pdf",
+    "evidence_url": "https://nordic.icpc.io/ncpc2018/",
+    "credit": "NCPC 2018 jury",
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0/"
+  },
+  {
+    "id": "nordic-2019",
+    "url": "https://github.com/icpc/ncpc-web/releases/download/ncpc2019-data/ncpc2019problems.pdf",
+    "evidence_url": "https://nordic.icpc.io/ncpc2019/",
+    "credit": "NCPC 2019 jury",
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0/"
+  },
+  {
+    "id": "nordic-2020",
+    "url": "https://github.com/icpc/ncpc-web/releases/download/ncpc2020-data/ncpc2020problems.pdf",
+    "evidence_url": "https://nordic.icpc.io/ncpc2020/",
+    "credit": "NCPC 2020 jury",
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0/"
+  },
+  {
+    "id": "nordic-2021",
+    "url": "https://github.com/icpc/ncpc-web/releases/download/ncpc2021-data/ncpc2021problems.pdf",
+    "evidence_url": "https://nordic.icpc.io/ncpc2021/",
+    "credit": "NCPC 2021 jury",
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0/"
+  }
+]

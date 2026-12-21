@@ -273,11 +273,12 @@ function showDetails(contest) {
     list.append(element("dt", "", "Catalogue"), reference);
   }
   if (contest.attribution) {
-    const {credit, url, license, license_url: licenseURL} = contest.attribution;
+    const {credit, url, license, license_url: licenseURL, evidence_url: evidenceURL} = contest.attribution;
     const source = element("dd");
     source.append(link(credit, "pdf-link", url));
     const terms = element("dd");
     terms.append(link(license, "pdf-link", licenseURL), document.createTextNode(" · Unmodified PDF"));
+    if (evidenceURL) terms.append(document.createTextNode(" · "), link("Publisher’s notice", "pdf-link", evidenceURL));
     list.append(element("dt", "", "Source"), source, element("dt", "", "License"), terms);
   }
   body.append(list);

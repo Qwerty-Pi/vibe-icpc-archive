@@ -232,7 +232,8 @@ def create_app(data_dir=None):
         result = {key: row[key] for key in row.keys() if key != "path"}
         source = licensed_source(row["path"])
         if source:
-            result["attribution"] = {key: source[key] for key in ("credit", "url", "license", "license_url")}
+            result["attribution"] = {key: source[key] for key in ("credit", "url", "license", "license_url", "evidence_url")
+                                     if key in source}
         return result
 
     def read_upload(upload):
