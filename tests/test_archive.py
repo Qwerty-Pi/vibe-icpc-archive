@@ -115,7 +115,10 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(public["euc-2025"]["region"], "Super-regional")
         self.assertEqual(self.client.get("/api/contests/euc-2025").json["pdf_url"], "https://example.org/euc.pdf")
         self.sign_in()
-        coverage = {row["id"]: row for row in self.client.get("/admin/api/coverage").json["rows"]}
+        coverage_data = self.client.get("/admin/api/coverage").json
+        self.assertEqual(coverage_data["years"], [2025, 2005])
+        self.assertIn("Europe", coverage_data["areas"])
+        coverage = {row["id"]: row for row in coverage_data["rows"]}
         self.assertEqual(coverage["unknown-2005"]["pdf_status"], "PDF not found")
         self.assertEqual(coverage["nwerc-2025"]["pdf_status"], "Hosted PDF")
 

@@ -1,7 +1,7 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-const filters = ["coverage-year", "coverage-tier", "coverage-pdf", "coverage-search", "coverage-gaps"];
+const filters = ["coverage-year", "coverage-tier", "coverage-area", "coverage-pdf", "coverage-search", "coverage-gaps"];
 const state = $("run-state");
 const bar = $("progress-bar");
 let coverage;
@@ -64,10 +64,12 @@ function render() {
   const year = $("coverage-year").value;
   const tier = $("coverage-tier").value;
   const status = $("coverage-pdf").value;
+  const area = $("coverage-area").value;
   const query = $("coverage-search").value.trim().toLowerCase();
   const rows = coverage.rows.filter((row) =>
     (!year || String(row.year || "") === year) &&
     (!tier || row.region === tier) &&
+    (!area || regionName(row) === area) &&
     (!status || row.pdf_status === status) &&
     (!query || [row.title, row.id, row.area].some((value) => (value || "").toLowerCase().includes(query)))
   );
@@ -75,6 +77,7 @@ function render() {
     for (const series of coverage.series) {
       if (series.first >= Number(year) || series.last <= Number(year) || series.years.includes(Number(year))) continue;
       if (tier && series.region !== tier) continue;
+      if (area && regionName(series) !== area) continue;
       if (query && ![series.title, series.id, series.area].some((value) => (value || "").toLowerCase().includes(query))) continue;
       rows.push({...series, year, existence: "No edition recorded", pdf_status: "—"});
     }
@@ -107,6 +110,74 @@ function render() {
   }));
 }
 
+function regionName(row) {
+  return row.area || "Unassigned";
+}
+
+function cellStatus({expected, found, pending}) {
+  if (!expected) return ["?", "uncertain", "No documented edition"];
+  if (found === expected) return ["✓", "complete", "All PDFs found"];
+  if (!found && !pending) return ["×", "missing", "No PDFs found"];
+  return ["?", "uncertain", pending ? "Checking PDFs" : "Partial PDF coverage"];
+}
+
+function renderMatrix() {
+  if (!coverage) return;
+  const tier = $("matrix-tier").value;
+  const countsByYear = new Map();
+  for (const row of coverage.rows) {
+    if (!row.year || row.existence === "Upcoming" || (tier && row.region !== tier) || (row.subset_of && !row.local_id)) continue;
+    const key = row.year + "/" + regionName(row);
+    const counts = countsByYear.get(key) || {expected: 0, found: 0, pending: 0};
+    counts.expected++;
+    if (row.pdf_status === "Hosted PDF" || row.pdf_status === "External PDF") counts.found++;
+    if (row.pdf_status === "Checking sources") counts.pending++;
+    countsByYear.set(key, counts);
+  }
+  const heading = tag("tr");
+  for (const label of ["Year", ...coverage.areas]) {
+    const cell = tag("th", label);
+    cell.scope = "col";
+    heading.append(cell);
+  }
+  $("matrix-header").replaceChildren(heading);
+  const defaultCounts = {expected: 0, found: 0, pending: 0};
+  const rows = coverage.years.map((year) => {
+    const row = tag("tr");
+    const heading = tag("th", year);
+    heading.scope = "row";
+    row.append(heading);
+    for (const area of coverage.areas) {
+      const counts = countsByYear.get(year + "/" + area) || defaultCounts;
+      const [symbol, status, description] = cellStatus(counts);
+      const cell = tag("td");
+      const item = tag("button");
+      item.type = "button";
+      item.className = "matrix-cell matrix-" + status;
+      item.title = `${area}, ${year}
+${description} (${counts.found}/${counts.expected})`;
+      item.setAttribute("aria-label", `${area}, ${year}. ${description}. ${counts.found} of ${counts.expected} PDFs.`);
+      const mark = tag("strong", symbol);
+      mark.setAttribute("aria-hidden", "true");
+      item.append(mark, tag("span", counts.expected ? `${counts.found}/${counts.expected}` : "—"));
+      item.addEventListener("click", () => {
+        $("coverage-year").value = year;
+        $("coverage-tier").value = tier;
+        $("coverage-area").value = area;
+        $("coverage-pdf").value = "";
+        $("coverage-search").value = "";
+        render();
+        $("edition-details").scrollIntoView({block: "start"});
+        $("coverage-year").focus({preventScroll: true});
+      });
+      cell.append(item);
+      row.append(cell);
+    }
+    return row;
+  });
+  $("matrix-rows").replaceChildren(...rows);
+}
+
 async function refresh() {
   if (refreshing) return;
   refreshing = true;
@@ -122,6 +193,9 @@ async function refresh() {
         chooseOptions(year, coverage.years, "All years", year.options.length ? year.value : String(latest?.year || coverage.years[0]));
       }
       chooseOptions($("coverage-tier"), coverage.tiers, "All tiers", $("coverage-tier").value);
+      chooseOptions($("matrix-tier"), coverage.tiers, "All tiers", $("matrix-tier").value);
+      chooseOptions($("coverage-area"), coverage.areas, "All regions", $("coverage-area").value);
+      renderMatrix();
       loaded = true;
       progressSignature = signature;
       render();
@@ -134,5 +208,6 @@ async function refresh() {
 }
 
 filters.forEach((id) => $(id).addEventListener(id === "coverage-search" ? "input" : "change", render));
+$("matrix-tier").addEventListener("change", renderMatrix);
 refresh();
 setInterval(refresh, 4000);

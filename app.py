@@ -347,7 +347,11 @@ def create_app(data_dir=None):
         rows = coverage_rows(catalog["contests"], local)
         rows.sort(key=lambda row: (-(row["year"] or 0), row["title"].casefold(), row["id"]))
         years = sorted({row["year"] for row in rows if row["year"]}, reverse=True)
-        return jsonify(rows=rows, years=years, tiers=REGIONS, series=catalog["series"],
+        for row in rows:
+            if not row.get("area") and row["region"] == "World Finals":
+                row["area"] = "International"
+        areas = sorted({row.get("area") or "Unassigned" for row in rows})
+        return jsonify(rows=rows, years=years, areas=areas, tiers=REGIONS, series=catalog["series"],
                        summary=coverage_summary(rows))
 
     @app.get("/api/contests")

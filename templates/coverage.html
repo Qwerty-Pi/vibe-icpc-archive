@@ -22,7 +22,24 @@
       <progress id="progress-bar" hidden></progress>
       <ol id="progress-log" class="progress-log" aria-label="Recent import events"></ol>
     </section>
-    <section class="coverage-panel" aria-labelledby="edition-title">
+    <section class="coverage-panel" aria-labelledby="matrix-title">
+      <div class="section-head">
+        <h2 id="matrix-title">PDF coverage by year and region</h2>
+        <select id="matrix-tier" aria-label="Matrix contest tier"></select>
+      </div>
+      <p id="matrix-legend" class="matrix-legend">
+        <span><strong class="matrix-complete">✓</strong> All documented PDFs found</span>
+        <span><strong class="matrix-missing">×</strong> No PDFs found for documented contests</span>
+        <span><strong class="matrix-uncertain">?</strong> Partial, pending, or no edition recorded</span>
+      </p>
+      <div class="coverage-table-wrap matrix-wrap">
+        <table class="coverage-table matrix" aria-describedby="matrix-legend">
+          <thead id="matrix-header"></thead>
+          <tbody id="matrix-rows"></tbody>
+        </table>
+      </div>
+    </section>
+    <section id="edition-details" class="coverage-panel" aria-labelledby="edition-title">
       <div class="section-head"><h2 id="edition-title">Contest editions</h2><span id="coverage-total" class="collection-total"></span></div>
       <p class="coverage-source">Edition years follow contest numbering. An undocumented edition or missing PDF may still exist. <a class="pdf-link" href="{{ source }}">Upstream catalogue ↗</a></p>
       <div class="toolbar coverage-toolbar">
@@ -30,6 +47,7 @@
         <div class="filter-group">
           <select id="coverage-year" aria-label="Edition year"></select>
           <select id="coverage-tier" aria-label="Contest tier"></select>
+          <select id="coverage-area" aria-label="Super-region"></select>
           <select id="coverage-pdf" aria-label="PDF availability"><option value="">All PDF statuses</option><option>Hosted PDF</option><option>External PDF</option><option>PDF not found</option><option>Source unavailable</option><option>Checking sources</option></select>
         </div>
       </div>
