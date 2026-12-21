@@ -115,12 +115,7 @@ def normalise(snapshot):
             title = f"{label} {year}" + (f" ({parts.upper() if len(parts) < 4 else parts.title()})" if parts else "")
             urls, pages, resource = source_urls(contest)
             candidates[contest_id] = (urls, pages)
-            if contest.get("status") == "upcoming":
-                existence = "Upcoming"
-            elif contest.get("unconfirmed"):
-                existence = "Unconfirmed"
-            else:
-                existence = "Documented"
+            existence = "Upcoming" if contest.get("status") == "upcoming" else "Documented"
             row = {
                 "id": contest_id, "title": title, "year": year, "region": tier,
                 "area": series.get("region"), "existence": existence,
@@ -129,6 +124,8 @@ def normalise(snapshot):
             }
             if contest.get("date"):
                 row["date"] = contest["date"]
+            if contest.get("unconfirmed"):
+                row["unconfirmed_details"] = contest["unconfirmed"]
             if parent := contest.get("subset_of"):
                 row["subset_of"] = parent
             if resource:

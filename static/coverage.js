@@ -100,7 +100,9 @@ function render() {
     const url = item.local_id ? `/api/contests/${encodeURIComponent(item.local_id)}/pdf` : item.pdf_url;
     pdf.append(url ? link(item.pdf_status, url) : tag("span", item.pdf_status));
     if (!url && item.problem_source) pdf.append(tag("br"), link("Other problem source", item.problem_source));
-    row.append(title, tag("td", item.region || "—"), tag("td", item.area || "—"), tag("td", item.existence), pdf);
+    const existence = tag("td", item.existence);
+    if (item.unconfirmed_details?.length) existence.append(tag("small", "Unconfirmed: " + item.unconfirmed_details.join(", ")));
+    row.append(title, tag("td", item.region || "—"), tag("td", item.area || "—"), existence, pdf);
     return row;
   }));
 }
