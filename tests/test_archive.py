@@ -1,15 +1,18 @@
 import json
+import re
 import shutil
 import unittest
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from werkzeug.security import generate_password_hash
+
 from app import create_app
 
 
 PDF = Path(__file__).resolve().parents[1] / "data/examples/2025-icpc-world-finals.pdf"
-WRITE_HEADERS = {"X-Archive-Request": "1"}
+PASSWORD_HASH = generate_password_hash("test-admin-password")
 
 
 class ArchiveTests(unittest.TestCase):
@@ -22,15 +25,32 @@ class ArchiveTests(unittest.TestCase):
 
     def make_client(self):
         app = create_app(self.data)
-        app.testing = True
+        app.config.update(TESTING=True, SECRET_KEY="test-session-key", ADMIN_PASSWORD_HASH=PASSWORD_HASH)
         return app.test_client()
 
     def upload(self, name):
         return BytesIO(self.pdf), name
 
+    def login_token(self):
+        reply = self.client.get("/admin/login")
+        return re.search(rb'name="csrf" value="([^"]+)"', reply.data)[1].decode()
+
+    def sign_in(self):
+        response = self.client.post("/admin/login", data={
+            "username": "archive", "password": "test-admin-password", "csrf": self.login_token(),
+        })
+        self.assertEqual(response.status_code, 303)
+        self.assertEqual(response.location, "/admin/")
+        page = self.client.get("/admin/")
+        token = re.search(rb'name="archive-csrf" content="([^"]+)"', page.data)[1].decode()
+        self.write_headers = {"X-Archive-Request": "1", "X-Archive-CSRF": token}
+        return page
+
     def test_home_and_empty_catalog(self):
         public = self.client.get("/")
-        admin = self.client.get("/admin/")
+        response = self.client.get("/admin/")
+        self.assertEqual(response.location, "/admin/login")
+        admin = self.sign_in()
         self.assertEqual(public.status_code, 200)
         self.assertEqual(admin.status_code, 200)
         self.assertNotIn(b'data-upload=', public.data)
@@ -38,10 +58,28 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/contests").get_json(), [])
 
     def test_writes_use_admin_routes(self):
-        response = self.client.post("/api/contests", headers=WRITE_HEADERS)
-        self.assertEqual(response.status_code, 405)
-        response = self.client.post("/admin/api/contests")
+        self.assertEqual(self.client.post("/api/contests").status_code, 405)
+        self.assertEqual(self.client.post("/admin/api/contests").status_code, 401)
+        self.sign_in()
+        self.assertEqual(self.client.post("/admin/api/contests").status_code, 403)
+        response = self.client.post("/admin/api/contests", headers={"X-Archive-Request": "1"})
         self.assertEqual(response.status_code, 403)
+
+    def test_login_rejects_bad_password_and_requires_csrf(self):
+        response = self.client.post("/admin/login", data={"username": "archive", "password": "wrong"})
+        self.assertEqual(response.status_code, 400)
+        response = self.client.post("/admin/login", data={
+            "username": "archive", "password": "wrong", "csrf": self.login_token(),
+        })
+        self.assertEqual(response.status_code, 401)
+        self.assertNotIn("WWW-Authenticate", response.headers)
+
+    def test_logout_clears_admin_session(self):
+        self.sign_in()
+        self.assertEqual(self.client.post("/admin/logout").status_code, 403)
+        response = self.client.post("/admin/logout", data={"csrf": self.write_headers["X-Archive-CSRF"]})
+        self.assertEqual(response.location, "/admin/login")
+        self.assertEqual(self.client.post("/admin/api/contests", headers=self.write_headers).status_code, 401)
 
     def test_discovers_and_serves_pdfs_from_data_directory(self):
         shutil.copyfile(PDF, self.data / PDF.name)
@@ -52,7 +90,8 @@ class ArchiveTests(unittest.TestCase):
             self.assertEqual(response.data, self.pdf)
 
     def test_bulk_import_with_editable_unique_ids_and_persistence(self):
-        response = self.client.post("/admin/api/inspect", headers=WRITE_HEADERS, data={
+        self.sign_in()
+        response = self.client.post("/admin/api/inspect", headers=self.write_headers, data={
             "files": [self.upload("first.pdf"), self.upload("second.pdf")],
         })
         self.assertEqual(response.status_code, 200)
@@ -61,25 +100,26 @@ class ArchiveTests(unittest.TestCase):
         self.assertNotEqual(first["id"], second["id"])
 
         first["id"] = "custom-id"
-        response = self.client.post("/admin/api/contests", headers=WRITE_HEADERS, data={
+        response = self.client.post("/admin/api/contests", headers=self.write_headers, data={
             "records": json.dumps([first, second]),
             "files": [self.upload("first.pdf"), self.upload("second.pdf")],
         })
         self.assertEqual(response.status_code, 201)
 
-        response = self.client.patch("/admin/api/contests/custom-id", headers=WRITE_HEADERS, data={
+        response = self.client.patch("/admin/api/contests/custom-id", headers=self.write_headers, data={
             "id": "updated-id", "title": "Updated title", "year": "2025", "region": "World Finals",
         })
         self.assertEqual(response.status_code, 200)
-        response = self.client.delete("/admin/api/contests/updated-id", headers=WRITE_HEADERS)
+        response = self.client.delete("/admin/api/contests/updated-id", headers=self.write_headers)
         self.assertEqual(response.status_code, 204)
 
         remaining, = self.make_client().get("/api/contests").get_json()
         self.assertEqual(remaining["id"], second["id"])
 
     def test_bulk_import_rolls_back_on_duplicate_id(self):
+        self.sign_in()
         record = {"id": "duplicate", "title": "Contest", "year": "2025", "region": "Regional"}
-        response = self.client.post("/admin/api/contests", headers=WRITE_HEADERS, data={
+        response = self.client.post("/admin/api/contests", headers=self.write_headers, data={
             "records": json.dumps([record, record]),
             "files": [self.upload("first.pdf"), self.upload("second.pdf")],
         })

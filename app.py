@@ -5,12 +5,16 @@ import re
 import sqlite3
 import unicodedata
 from contextlib import contextmanager
+from datetime import timedelta
+from hmac import compare_digest
 from io import BytesIO
 from pathlib import Path
+from secrets import token_urlsafe
 from uuid import uuid4
 
-from flask import Flask, abort, jsonify, render_template, request, send_file
+from flask import Flask, abort, jsonify, redirect, render_template, request, send_file, session, url_for
 from pypdf import PdfReader
+from werkzeug.security import check_password_hash
 
 ROOT = Path(__file__).resolve().parent
 REGIONS = ("World Finals", "Regional", "Practice", "Other")
@@ -130,7 +134,20 @@ def create_app(data_dir=None):
     data.mkdir(parents=True, exist_ok=True)
     uploads = data / ".uploads"
     uploads.mkdir(exist_ok=True)
-    app.config.update(MAX_CONTENT_LENGTH=100 * 1024 * 1024, MAX_FORM_PARTS=100)
+    app.config.update(
+        MAX_CONTENT_LENGTH=100 * 1024 * 1024,
+        MAX_FORM_PARTS=100,
+        SECRET_KEY=os.environ.get("ICPC_SECRET_KEY"),
+        ADMIN_USERNAME=os.environ.get("ICPC_ADMIN_USERNAME", "archive"),
+        ADMIN_PASSWORD_HASH=os.environ.get("ICPC_ADMIN_PASSWORD_HASH"),
+        SESSION_COOKIE_NAME="icpc_admin",
+        SESSION_COOKIE_PATH="/admin/",
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_SAMESITE="Lax",
+        SESSION_COOKIE_SECURE=os.environ.get("ICPC_SECURE_COOKIES") == "1",
+        SESSION_REFRESH_EACH_REQUEST=False,
+        PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
+    )
 
     @contextmanager
     def database(write=False):
@@ -218,11 +235,65 @@ def create_app(data_dir=None):
             stream.write(content)
         return path
 
+    def admin_signed_in():
+        return bool(app.config["ADMIN_PASSWORD_HASH"]) and session.get("admin") == app.config["ADMIN_USERNAME"]
+
+    def valid_csrf(token):
+        expected = session.get("csrf")
+        return bool(expected and token and token.isascii() and compare_digest(expected, token))
+
     @app.before_request
-    def check_write_request():
-        if request.path.startswith("/admin/api/") and request.method in {"POST", "PATCH", "DELETE"}:
+    def protect_admin():
+        if not request.path.startswith("/admin/") or request.endpoint == "admin_login":
+            return
+        is_api = request.path.startswith("/admin/api/")
+        if not admin_signed_in():
+            if is_api:
+                return jsonify(error="Sign in to manage the archive."), 401
+            return redirect(url_for("admin_login"), code=303)
+        if is_api and request.method in {"POST", "PATCH", "DELETE"}:
             if request.headers.get("X-Archive-Request") != "1":
                 return jsonify(error="Missing archive request header."), 403
+            if not valid_csrf(request.headers.get("X-Archive-CSRF")):
+                return jsonify(error="The admin session changed. Reload the page and try again."), 403
+
+    @app.after_request
+    def prevent_admin_caching(response):
+        if request.path.startswith("/admin/"):
+            response.cache_control.no_store = True
+        return response
+
+    @app.route("/admin/login", methods=["GET", "POST"])
+    def admin_login():
+        password_hash = app.config["ADMIN_PASSWORD_HASH"]
+        if not app.secret_key or not password_hash:
+            return render_template("login.html", error="Administrator sign-in has not been configured."), 503
+        if admin_signed_in():
+            return redirect(url_for("admin"), code=303)
+        if request.method == "POST":
+            request.max_content_length = 8192
+            if not valid_csrf(request.form.get("csrf")):
+                return render_template("login.html", token=session.setdefault("csrf", token_urlsafe(32)),
+                                       error="The form expired. Please try again."), 400
+            username = request.form.get("username", "")
+            password = request.form.get("password", "")
+            password_matches = len(password) <= 1024 and check_password_hash(password_hash, password)
+            if username == app.config["ADMIN_USERNAME"] and password_matches:
+                session.clear()
+                session.permanent = True
+                session["admin"] = username
+                session["csrf"] = token_urlsafe(32)
+                return redirect(url_for("admin"), code=303)
+            return render_template("login.html", token=session["csrf"],
+                                   error="The username or password is incorrect."), 401
+        return render_template("login.html", token=session.setdefault("csrf", token_urlsafe(32)))
+
+    @app.post("/admin/logout")
+    def admin_logout():
+        if not valid_csrf(request.form.get("csrf")):
+            abort(403)
+        session.clear()
+        return redirect(url_for("admin_login"), code=303)
 
     @app.errorhandler(Invalid)
     def invalid(exc):
@@ -242,7 +313,7 @@ def create_app(data_dir=None):
 
     @app.get("/admin/")
     def admin():
-        return render_template("index.html", regions=REGIONS, can_manage=True)
+        return render_template("index.html", regions=REGIONS, can_manage=True, csrf_token=session["csrf"])
 
     @app.get("/api/contests")
     def contests():

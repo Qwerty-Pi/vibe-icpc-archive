@@ -13,7 +13,13 @@ python -m pip install -r requirements.txt
 python app.py
 ```
 
-Open [localhost:8000](http://localhost:8000) to browse, or [localhost:8000/admin/](http://localhost:8000/admin/) to manage contests. Set `PORT` to change the port and `HOST` to change the listen address. The Flask app relies on its reverse proxy for administrator sign-in. Keep Gunicorn on loopback and require authentication on the entire `/admin/` prefix before exposing the public archive.
+Open [localhost:8000](http://localhost:8000) to browse, or [localhost:8000/admin/](http://localhost:8000/admin/) to manage contests. Set `PORT` to change the port and `HOST` to change the listen address. The administrator signs in at `/admin/login`. To enable management, set `ICPC_SECRET_KEY` to a persistent, randomly generated secret, `ICPC_ADMIN_PASSWORD_HASH` to a Werkzeug password hash, and optionally `ICPC_ADMIN_USERNAME` (defaults to `archive`).
+
+```sh
+export ICPC_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')"
+export ICPC_ADMIN_PASSWORD_HASH="$(python -c 'from getpass import getpass; from werkzeug.security import generate_password_hash; print(generate_password_hash(getpass()))')"
+python app.py
+```
 
 ## Add PDFs
 
@@ -24,11 +30,11 @@ Open [localhost:8000](http://localhost:8000) to browse, or [localhost:8000/admin
 
 Set `ICPC_DATA_DIR` to use another data directory. Back up that whole directory, including `.archive.sqlite3` and `.uploads/`, to retain PDFs and edited metadata. Deleting or replacing a PDF uploaded through the website removes the old uploaded file. The archive retains PDFs supplied directly through the filesystem and records deleted entries so a later scan cannot silently bring them back.
 
-Write endpoints live under `/admin/api/` and require the header `X-Archive-Request: 1` in addition to any authentication enforced by the proxy.
+Write endpoints under `/admin/api/` require an authenticated session and the `X-Archive-Request` and `X-Archive-CSRF` headers supplied by the admin interface.
 
 ## GitHub Actions deployment
 
-[The workflow](.github/workflows/ci-cd.yml) tests pull requests and pushes to `main`. A passing push to `main` can deploy over SSH to the VPS. The release script checks that the tested revision is still the tip of `main`, restarts Gunicorn, and checks the local HTTP endpoint. The VPS [Nginx configuration](deploy/nginx-icpc.conf) proxies to `127.0.0.1:8000`. It serves public browsing and downloads and requires authentication on `/admin/`, including `/admin/api/`. Install proxy changes as root and run `nginx -t` before reloading Nginx.
+[The workflow](.github/workflows/ci-cd.yml) tests pull requests and pushes to `main`. A passing push to `main` can deploy over SSH to the VPS. The release script checks that the tested revision is still the tip of `main`, restarts Gunicorn, and checks the local HTTP endpoint. The VPS [Nginx configuration](deploy/nginx-icpc.conf) proxies to `127.0.0.1:8000`. It serves public browsing and downloads and rate-limits sign-in attempts. Flask enforces authentication on the admin routes. Install proxy changes as root and run `nginx -t` before reloading Nginx.
 
 ### One-time VPS setup
 
@@ -45,6 +51,8 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now icpc.service
 curl --fail http://127.0.0.1:8000/
 ```
+
+Set the administrator credentials in `/etc/icpc/admin.env`, owned by root with mode `0600`, using the environment variable names above. Keep the signing secret stable across deploys. The systemd service enables secure cookies for HTTPS.
 
 Systemd creates `/var/lib/icpc` for the database and PDFs. For an existing deployment, stop the old service and copy the contents of its complete data directory, including hidden files, into `/var/lib/icpc` before starting the new service. Give `icpc` ownership of the copied data. For a fresh deployment, place your contest PDFs under `/var/lib/icpc` or upload them through the site.
 

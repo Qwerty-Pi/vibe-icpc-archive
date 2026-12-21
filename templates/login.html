@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f8f7f3">
+  <title>Admin sign-in · ICPC Archive</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="header">
+    <div class="frame header-inner">
+      <a class="brand" href="/" aria-label="ICPC Archive home"><span class="brand-mark" aria-hidden="true">⌘</span>ICPC <span>Archive</span></a>
+    </div>
+  </header>
+  <main class="frame">
+    <section class="login-panel" aria-labelledby="login-title">
+      <h1 id="login-title">Admin sign-in</h1>
+      <p>Sign in to manage contest problemsets.</p>
+      {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+      {% if token %}
+      <form class="login-form" method="post" action="{{ url_for('admin_login') }}">
+        <input type="hidden" name="csrf" value="{{ token }}">
+        <label class="field">Username<input name="username" autocomplete="username" required maxlength="128" autofocus></label>
+        <label class="field">Password<input name="password" type="password" autocomplete="current-password" required maxlength="1024"></label>
+        <button class="button primary" type="submit">Sign in</button>
+      </form>
+      {% endif %}
+      <a class="pdf-link" href="/">← Back to the archive</a>
+    </section>
+  </main>
+</body>
+</html>

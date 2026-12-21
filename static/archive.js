@@ -50,9 +50,13 @@ function pdfLink(contest, className) {
 }
 
 async function api(path, options = {}) {
-  if (options.method) options.headers = { "X-Archive-Request": "1" };
+  if (options.method) options.headers = {
+    "X-Archive-Request": "1",
+    "X-Archive-CSRF": $('meta[name="archive-csrf"]').content
+  };
   const prefix = options.method ? "/admin/api/" : "/api/";
   const response = await fetch(prefix + path, options);
+  if (response.status === 401 && options.method) location.assign("/admin/login");
   if (!response.ok) {
     const failure = await response.json().catch(() => ({}));
     throw new Error(failure.error || "The request failed. Please try again.");

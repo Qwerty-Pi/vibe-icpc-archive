@@ -7,6 +7,8 @@ User=icpc
 Group=icpc
 WorkingDirectory=/srv/icpc
 Environment=ICPC_DATA_DIR=/var/lib/icpc
+Environment=ICPC_SECURE_COOKIES=1
+EnvironmentFile=-/etc/icpc/admin.env
 StateDirectory=icpc
 ExecStart=/srv/icpc/.venv/bin/gunicorn --bind 127.0.0.1:8000 app:create_app()
 Restart=on-failure

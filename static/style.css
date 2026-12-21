@@ -120,3 +120,13 @@ dialog::backdrop{background:#28231ed0}
 @media(max-width:750px){.frame{width:calc(100% - 36px)}.nav-current{display:none}.hero{padding-block:33px;gap:24px;grid-template-columns:1fr}.hero-art{min-height:0;aspect-ratio:1.7}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.toolbar{flex-wrap:wrap}.search{flex-basis:100%}.filter-group{flex:1}.filter-group select{flex:1;min-width:0}.catalog{padding-top:26px}}
 @media(max-width:470px){.header-inner{height:65px;gap:7px}.brand{font-size:15px}.brand-mark{width:26px;height:26px;font-size:18px;margin-right:2px}.header-actions{gap:5px}.header-actions .button{padding:7px;font-size:11px;min-height:34px;gap:3px}.header-actions .icon{display:none}.cards{grid-template-columns:1fr}.section-head{align-items:flex-start}.collection-total{margin-top:5px}.section-head p{font-size:13px}.filter-group select{padding-inline:7px;font-size:12px}.modal-header,.modal-body,.modal-actions{padding-inline:15px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
+
+.login-panel{width:min(100%,430px);margin:clamp(34px,8vh,88px) auto;padding:clamp(20px,5vw,34px);background:var(--paper);border:1px solid var(--line);border-radius:10px}
+.login-panel h1{font-size:34px;line-height:1.15;letter-spacing:-.055em}
+.login-panel>p:not(.error){margin-top:7px;color:var(--muted)}
+.login-panel .error{margin:16px 0 0}
+.login-panel .pdf-link{display:inline-block;margin-top:19px}
+.login-form{display:grid;gap:14px;margin-top:20px}
+.login-form .button{margin-top:3px}
+.sign-out{margin:0}
+@media(max-width:470px){.header-inner:has(.sign-out){height:auto;min-height:65px;flex-wrap:wrap;row-gap:7px;padding-block:9px}.sign-out .button{padding-inline:7px}}

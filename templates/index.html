@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f8f7f3">
   <title>ICPC Archive · Contest Problemsets</title>
+  {% if can_manage %}<meta name="archive-csrf" content="{{ csrf_token }}">{% endif %}
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <script src="{{ url_for('static', filename='archive.js') }}" defer></script>
 </head>
@@ -17,6 +18,10 @@
       <div class="header-actions">
         <button class="button secondary" type="button" data-upload="bulk"><i class="icon upload" aria-hidden="true"></i>Bulk upload</button>
         <button class="button primary" type="button" data-upload="single"><i class="icon plus" aria-hidden="true"></i>Add contest</button>
+        <form class="sign-out" method="post" action="{{ url_for('admin_logout') }}">
+          <input type="hidden" name="csrf" value="{{ csrf_token }}">
+          <button class="button secondary" type="submit">Sign out</button>
+        </form>
       </div>
       {% endif %}
     </div>
