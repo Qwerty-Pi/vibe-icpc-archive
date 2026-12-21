@@ -193,6 +193,33 @@ class ArchiveTests(unittest.TestCase):
         with self.client.get("/api/contests/imported-2025/pdf") as response:
             self.assertEqual(response.data, self.pdf)
 
+    def test_imported_contest_rename_moves_statement_and_tutorial(self):
+        fixture = {"contests": [{
+            "id": "old-2025", "title": "Contest", "year": 2025, "region": "regional",
+            "existence": "Documented", "pdf_status": "PDF not found",
+        }], "series": []}
+        (self.data / ".contest-catalogue.json").write_text(json.dumps(fixture), encoding="utf-8")
+        folders = [self.data / name for name in (".private-pdfs", ".private-tutorials")]
+        for folder in folders:
+            folder.mkdir()
+            shutil.copyfile(PDF, folder / "old-2025.pdf")
+        self.sign_in()
+        fields = {"id": "new-2025", "title": "Contest", "year": "2025", "region": "regional"}
+        response = self.client.patch("/admin/api/contests/old-2025",
+                                     headers=self.write_headers, data=fields)
+        self.assertEqual(response.status_code, 200)
+        for folder in folders:
+            self.assertFalse((folder / "old-2025.pdf").exists())
+            self.assertEqual((folder / "new-2025.pdf").read_bytes(), self.pdf)
+        record, = self.client.get("/api/contests").json
+        self.assertEqual(record["id"], "new-2025")
+        for field in ("statement_url", "tutorial_url"):
+            with self.client.get(record[field]) as response:
+                self.assertEqual(response.data, self.pdf)
+        coverage, = self.client.get("/admin/api/coverage").json["rows"]
+        self.assertEqual(coverage["id"], "new-2025")
+        self.assertTrue(coverage["private_copy"])
+
     def test_discovers_and_serves_pdfs_from_data_directory(self):
         shutil.copyfile(PDF, self.data / PDF.name)
         self.sign_in()

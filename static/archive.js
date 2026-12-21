@@ -351,7 +351,6 @@ function editContest(contest) {
     await finishMutation(version, "Contest updated.");
   });
   const fields = addFields(body, contest);
-  $('[name="id"]', fields).readOnly = Boolean(contest.catalog_record);
   const areaField = element("label", "field", "Region");
   const regionInput = element("input");
   regionInput.name = "area";
