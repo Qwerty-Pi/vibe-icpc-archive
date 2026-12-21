@@ -19,7 +19,7 @@
       <p>Sign in to manage contest problemsets.</p>
       {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
       {% if token %}
-      <form class="login-form" method="post" action="{{ url_for('admin_login') }}">
+      <form class="login-form" method="post" action="{{ action }}">
         <input type="hidden" name="csrf" value="{{ token }}">
         <label class="field">Username<input name="username" autocomplete="username" required maxlength="128" autofocus></label>
         <label class="field">Password<input name="password" type="password" autocomplete="current-password" required maxlength="1024"></label>

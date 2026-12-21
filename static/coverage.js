@@ -66,7 +66,7 @@ function render() {
   const status = $("coverage-pdf").value;
   const query = $("coverage-search").value.trim().toLowerCase();
   const rows = coverage.rows.filter((row) =>
-    (year === "unknown" ? !row.year : !year || String(row.year || "") === year) &&
+    (!year || String(row.year || "") === year) &&
     (!tier || row.region === tier) &&
     (!status || row.pdf_status === status) &&
     (!query || [row.title, row.id, row.area].some((value) => (value || "").toLowerCase().includes(query)))
@@ -115,7 +115,10 @@ async function refresh() {
       updateProgress(progress);
       coverage = await request("coverage");
       const year = $("coverage-year");
-      if (coverage.years.length) chooseOptions(year, coverage.years, "All years", loaded ? year.value : String(coverage.years[0]));
+      if (coverage.years.length) {
+        const latest = coverage.rows.find((row) => row.year && row.existence === "Documented");
+        chooseOptions(year, coverage.years, "All years", year.options.length ? year.value : String(latest?.year || coverage.years[0]));
+      }
       chooseOptions($("coverage-tier"), coverage.tiers, "All tiers", $("coverage-tier").value);
       loaded = true;
       progressSignature = signature;

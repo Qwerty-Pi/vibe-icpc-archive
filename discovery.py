@@ -45,3 +45,21 @@ def coverage_rows(discovered, local):
 def coverage_summary(rows):
     return {"existence": dict(Counter(row["existence"] for row in rows)),
             "pdf": dict(Counter(row["pdf_status"] for row in rows))}
+
+
+def catalog_entries(discovered, local):
+    by_id = {row["id"]: row for row in local}
+    available_ids = set(by_id) | {row["id"] for row in discovered if row.get("pdf_url") and row["existence"] != "Upcoming"}
+    for entry in discovered:
+        if entry.get("subset_of") in available_ids:
+            continue
+        hosted = by_id.get(entry["id"]) or by_id.get(OPEN_ALIASES.get(entry["id"]))
+        if hosted:
+            hosted.setdefault("area", entry.get("area"))
+        elif entry.get("pdf_url") and entry["existence"] != "Upcoming":
+            by_id[entry["id"]] = {
+                "id": entry["id"], "title": entry["title"], "year": entry["year"],
+                "region": entry["region"], "area": entry.get("area"), "sample": 0,
+                "pdf_url": entry["pdf_url"], "source": entry["source"],
+            }
+    return list(by_id.values())

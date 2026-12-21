@@ -14,6 +14,8 @@ const sort = $("#sort");
 const status = $("#archive-status");
 const canManage = document.body.dataset.canManage === "true";
 let contests = [];
+let page = 1;
+const pageSize = 30;
 let dialogVersion = 0;
 let toastTimer;
 let deepLinkOpen = false;
@@ -39,7 +41,7 @@ function link(label, className, href) {
 }
 
 function pdfURL(contest) {
-  return "/api/contests/" + encodeURIComponent(contest.id) + "/pdf";
+  return contest.pdf_url || "/api/contests/" + encodeURIComponent(contest.id) + "/pdf";
 }
 
 function pdfLink(contest, className) {
@@ -82,6 +84,7 @@ function card(contest) {
   const tag = element("span", "tag", contest.region);
   tag.dataset.type = contest.region;
   if (contest.sample) tags.append(element("span", "tag sample", "Sample"));
+  if (contest.pdf_url) tags.append(element("span", "tag sample", "External PDF"));
   tags.append(tag);
   top.append(documentIcon, tags);
 
@@ -89,10 +92,12 @@ function card(contest) {
   heading.append(button(contest.title, "", () => showDetails(contest)));
   const info = element("p", "card-meta", [contest.year, contest.id].filter(Boolean).join(" · "));
   const footer = element("div", "card-bottom");
-  footer.append(
-    pdfLink(contest, "pdf-link"),
-    canManage ? contestMenu(contest) : link("Download PDF", "pdf-link", pdfURL(contest) + "?download=1")
-  );
+  footer.append(pdfLink(contest, "pdf-link"));
+  if (contest.pdf_url) {
+    if (canManage) footer.append(button("Add local PDF", "button secondary", () => uploadDialog(false, contest)));
+  } else {
+    footer.append(canManage ? contestMenu(contest) : link("Download PDF", "pdf-link", pdfURL(contest) + "?download=1"));
+  }
   article.append(top, heading, info, footer);
   return article;
 }
@@ -124,7 +129,8 @@ function render() {
   const matches = contests.filter((contest) =>
     (!year.value || String(contest.year) === year.value) &&
     (!region.value || contest.region === region.value) &&
-    (!query || [contest.title, contest.id, contest.filename].some((value) => value.toLowerCase().includes(query)))
+    (!query || [contest.title, contest.id, contest.filename, contest.region, contest.area]
+      .some((value) => (value || "").toLowerCase().includes(query)))
   );
   matches.sort((left, right) => {
     const alpha = left.title.localeCompare(right.title);
@@ -133,8 +139,29 @@ function render() {
     return (sort.value === "oldest" ? left.year - right.year : right.year - left.year) || alpha;
   });
   $("#collection-total").textContent = contests.length + (contests.length === 1 ? " contest" : " contests");
-  status.textContent = "Showing " + matches.length + " of " + contests.length + " problemsets";
-  cards.replaceChildren(...matches.map(card));
+  const totalPages = Math.ceil(matches.length / pageSize);
+  page = Math.max(1, Math.min(page, totalPages));
+  const start = (page - 1) * pageSize;
+  status.textContent = matches.length
+    ? `Showing ${start + 1}–${Math.min(start + pageSize, matches.length)} of ${matches.length} problemsets`
+    : "No problemsets to show";
+  cards.replaceChildren(...matches.slice(start, start + pageSize).map(card));
+  const pages = $("#catalog-pages");
+  pages.hidden = totalPages <= 1;
+  pages.replaceChildren();
+  if (!pages.hidden) {
+    const move = (direction) => () => {
+      page += direction;
+      render();
+      $("#catalog-title").scrollIntoView({block: "start"});
+      (pages.querySelector("button:not(:disabled)") || status).focus();
+    };
+    const previous = button("Previous", "button secondary", move(-1));
+    previous.disabled = page === 1;
+    const next = button("Next", "button secondary", move(1));
+    next.disabled = page === totalPages;
+    pages.append(previous, element("span", "", `Page ${page} of ${totalPages}`), next);
+  }
   if (matches.length) return;
   const empty = element("div", "empty");
   empty.append(element("h3", "", contests.length ? "No matching problemsets" : "The archive is empty"));
@@ -227,7 +254,7 @@ function readFields(container) {
 }
 
 function showDetails(contest) {
-  openDialog(contest.title, contest.sample ? "Sample problemset" : "Contest problemset");
+  openDialog(contest.title, contest.sample ? "Sample problemset" : contest.pdf_url ? "Externally hosted PDF" : "Contest problemset");
   const url = new URL(location.href);
   url.searchParams.set("contest", contest.id);
   history.replaceState(null, "", url);
@@ -235,9 +262,16 @@ function showDetails(contest) {
   const list = element("dl", "details");
   for (const [name, value] of [
     ["Contest ID", contest.id], ["Year", contest.year || "Unspecified"],
-    ["Contest type", contest.region], ["PDF", contest.filename],
-    ["Pages", contest.pages]
-  ]) list.append(element("dt", "", name), element("dd", "", value));
+    ["Contest type", contest.region], ["Super-region", contest.area],
+    ["PDF", contest.filename], ["Pages", contest.pages]
+  ]) {
+    if (value) list.append(element("dt", "", name), element("dd", "", value));
+  }
+  if (contest.source) {
+    const reference = element("dd");
+    reference.append(link("Contest record ↗", "pdf-link", contest.source));
+    list.append(element("dt", "", "Catalogue"), reference);
+  }
   if (contest.attribution) {
     const {credit, url, license, license_url: licenseURL} = contest.attribution;
     const source = element("dd");
@@ -247,11 +281,13 @@ function showDetails(contest) {
     list.append(element("dt", "", "Source"), source, element("dt", "", "License"), terms);
   }
   body.append(list);
-  if (canManage) actions.append(button("Edit contest", "button secondary", () => editContest(contest)));
-  actions.append(
-    link("Download PDF", "button secondary", pdfURL(contest) + "?download=1"),
-    pdfLink(contest, "button primary")
-  );
+  if (canManage) {
+    actions.append(contest.pdf_url
+      ? button("Add local PDF", "button secondary", () => uploadDialog(false, contest))
+      : button("Edit contest", "button secondary", () => editContest(contest)));
+  }
+  if (!contest.pdf_url) actions.append(link("Download PDF", "button secondary", pdfURL(contest) + "?download=1"));
+  actions.append(pdfLink(contest, "button primary"));
 }
 
 async function finishMutation(version, message) {
@@ -291,7 +327,7 @@ function deleteContest(contest) {
   footerButtons("Delete contest");
 }
 
-function uploadDialog(bulk) {
+function uploadDialog(bulk, suggested) {
   let rows = [];
   let selecting = 0;
   const version = openDialog(bulk ? "Bulk upload" : "Add contest",
@@ -357,8 +393,9 @@ function uploadDialog(bulk) {
         item.append(header);
         if (record.error) item.append(element("p", "error", record.error));
         else {
-          item.append(element("small", "", "Title suggested from " + record.source + " · " + record.pages + " page" + (record.pages === 1 ? "" : "s")));
-          row.fields = addFields(item, record);
+          const suggestion = suggested ? "Title and ID from the contest catalogue" : "Title suggested from " + record.source;
+          item.append(element("small", "", suggestion + " · " + record.pages + " page" + (record.pages === 1 ? "" : "s")));
+          row.fields = addFields(item, suggested || record);
         }
         queue.append(item);
         return row;
@@ -393,8 +430,13 @@ document.addEventListener("click", (event) => {
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && !modal.open) closeMenus();
 });
-search.addEventListener("input", render);
-[year, region, sort].forEach((field) => field.addEventListener("change", render));
+function resetPage() {
+  page = 1;
+  render();
+}
+
+search.addEventListener("input", resetPage);
+[year, region, sort].forEach((field) => field.addEventListener("change", resetPage));
 
 loadContests().then(() => {
   const requested = new URLSearchParams(location.search).get("contest");

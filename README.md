@@ -78,3 +78,18 @@ The release script updates application files in place. If a deploy fails after c
 ## Open contest PDFs
 
 [The open-contest manifest](data/open-contests.json) records the original URLs and CC BY-SA 4.0 attribution for selected NWERC and SWERC problemsets. Place each unmodified PDF in the active data directory under `open/<id>.pdf`. The archive uses the manifest for the contest title, ID, year, and source links. The PDF files are kept in archive storage, separate from the application checkout.
+
+## Discover contests and check coverage
+
+`/admin/coverage` shows the live import log and the year-by-year coverage table. The importer uses the [ICPC Contest Archive catalogue](https://icpc-contest-archive.github.io/contests/) across all indexed tiers. It checks PDF signatures at published problemset URLs and looks for full-booklet PDF links on known statement pages. Verified public PDFs are linked at their source; PDFs with confirmed redistribution terms can be stored locally with attribution. A missing PDF means the checked sources yielded no verified booklet. The table retains evidence links and distinguishes documented, upcoming and unconfirmed editions.
+
+Imported records use `ICPC <series name> <edition year>`; years follow the upstream edition numbering even when a contest took place in a different calendar year. The upstream continental championship tier is displayed as **Super-regional**, with geography in a separate field. A shared division view is recorded in coverage and is omitted from the public list when its parent already has a PDF.
+
+Run from the checkout, with write access to the active data directory:
+
+```sh
+python tools/import_contests.py --data-dir data
+python tools/import_contests.py --data-dir data --resume
+```
+
+The resume form retains verified links and searches the unresolved editions. The importer writes the catalogue and recent progress to hidden JSON files in the data directory, so code deploys and application restarts preserve them.

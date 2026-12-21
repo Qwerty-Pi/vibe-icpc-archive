@@ -4,3 +4,5 @@ data/.archive.sqlite3*
 data/.uploads/
 
 /data/open/
+
+/data/.contest-*.json*

@@ -16,7 +16,7 @@ from flask import Flask, abort, jsonify, redirect, render_template, request, sen
 from pypdf import PdfReader
 from werkzeug.security import check_password_hash
 
-from discovery import CATALOG_FILE, CATALOG_SOURCE, PROGRESS_FILE, coverage_rows, coverage_summary, read_json
+from discovery import CATALOG_FILE, CATALOG_SOURCE, PROGRESS_FILE, catalog_entries, coverage_rows, coverage_summary, read_json
 
 ROOT = Path(__file__).resolve().parent
 REGIONS = ("World Finals", "Super-regional", "Regional", "Subregional", "Practice", "Other")
@@ -261,7 +261,8 @@ def create_app(data_dir=None):
         if not admin_signed_in():
             if is_api:
                 return jsonify(error="Sign in to manage the archive."), 401
-            return redirect(url_for("admin_login"), code=303)
+            destination = "coverage" if request.endpoint == "coverage" else None
+            return redirect(url_for("admin_login", next=destination), code=303)
         if is_api and request.method in {"POST", "PATCH", "DELETE"}:
             if request.headers.get("X-Archive-Request") != "1":
                 return jsonify(error="Missing archive request header."), 403
@@ -279,13 +280,15 @@ def create_app(data_dir=None):
         password_hash = app.config["ADMIN_PASSWORD_HASH"]
         if not app.secret_key or not password_hash:
             return render_template("login.html", error="Administrator sign-in has not been configured."), 503
+        destination = "coverage" if request.args.get("next") == "coverage" else "admin"
         if admin_signed_in():
-            return redirect(url_for("admin"), code=303)
+            return redirect(url_for(destination), code=303)
+        login_url = url_for("admin_login", next="coverage" if destination == "coverage" else None)
         if request.method == "POST":
             request.max_content_length = 8192
             if not valid_csrf(request.form.get("csrf")):
                 return render_template("login.html", token=session.setdefault("csrf", token_urlsafe(32)),
-                                       error="The form expired. Please try again."), 400
+                                       action=login_url, error="The form expired. Please try again."), 400
             username = request.form.get("username", "")
             password = request.form.get("password", "")
             password_matches = len(password) <= 1024 and check_password_hash(password_hash, password)
@@ -294,10 +297,10 @@ def create_app(data_dir=None):
                 session.permanent = True
                 session["admin"] = username
                 session["csrf"] = token_urlsafe(32)
-                return redirect(url_for("admin"), code=303)
-            return render_template("login.html", token=session["csrf"],
+                return redirect(url_for(destination), code=303)
+            return render_template("login.html", token=session["csrf"], action=login_url,
                                    error="The username or password is incorrect."), 401
-        return render_template("login.html", token=session.setdefault("csrf", token_urlsafe(32)))
+        return render_template("login.html", token=session.setdefault("csrf", token_urlsafe(32)), action=login_url)
 
     @app.post("/admin/logout")
     def admin_logout():
@@ -350,14 +353,23 @@ def create_app(data_dir=None):
     @app.get("/api/contests")
     def contests():
         sync_directory()
+        catalog = read_json(data, CATALOG_FILE, {"contests": []})
         with database() as db:
-            return jsonify([public(row) for row in db.execute("SELECT * FROM contests")
-                            if (data / row["path"]).is_file()])
+            local = [public(row) for row in db.execute("SELECT * FROM contests")
+                     if (data / row["path"]).is_file()]
+        return jsonify(catalog_entries(catalog["contests"], local))
 
     @app.get("/api/contests/<contest_id>")
     def contest(contest_id):
         with database() as db:
-            return jsonify(public(get_contest(db, contest_id)))
+            row = db.execute("SELECT * FROM contests WHERE id = ?", (contest_id,)).fetchone()
+            if row and (data / row["path"]).is_file():
+                return jsonify(public(row))
+        catalog = read_json(data, CATALOG_FILE, {"contests": []})
+        linked = catalog_entries([entry for entry in catalog["contests"] if entry["id"] == contest_id], [])
+        if linked:
+            return jsonify(linked[0])
+        abort(404)
 
     @app.get("/api/contests/<contest_id>/pdf")
     def pdf(contest_id):

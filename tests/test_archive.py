@@ -92,6 +92,33 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(self.client.get("/admin/api/coverage/progress").json["processed"], 5)
         self.assertEqual(self.client.get("/admin/api/coverage").json["rows"], [])
 
+    def test_discovered_catalog_prioritises_hosted_and_excludes_missing_pdfs(self):
+        rows = [
+            {"id": "nwerc-2025", "title": "Duplicate of hosted", "year": 2025, "region": "Regional",
+             "existence": "Documented", "pdf_status": "External PDF", "source": "https://example.org/nwerc",
+             "pdf_url": "https://example.org/nwerc.pdf"},
+            {"id": "euc-2025", "title": "ICPC Europe Championship 2025", "year": 2025,
+             "region": "Super-regional", "area": "Europe", "existence": "Documented", "pdf_status": "External PDF",
+             "source": "https://example.org/euc", "pdf_url": "https://example.org/euc.pdf"},
+            {"id": "unknown-2005", "title": "Unknown 2005", "year": 2005, "region": "Regional",
+             "existence": "Unconfirmed", "pdf_status": "PDF not found"},
+        ]
+        (self.data / ".contest-catalogue.json").write_text(
+            json.dumps({"contests": rows, "series": []}), encoding="utf-8"
+        )
+        folder = self.data / "open"
+        folder.mkdir()
+        shutil.copyfile(PDF, folder / "nwerc-2025.pdf")
+        public = {row["id"]: row for row in self.client.get("/api/contests").json}
+        self.assertEqual(set(public), {"nwerc-2025", "euc-2025"})
+        self.assertNotIn("pdf_url", public["nwerc-2025"])
+        self.assertEqual(public["euc-2025"]["region"], "Super-regional")
+        self.assertEqual(self.client.get("/api/contests/euc-2025").json["pdf_url"], "https://example.org/euc.pdf")
+        self.sign_in()
+        coverage = {row["id"]: row for row in self.client.get("/admin/api/coverage").json["rows"]}
+        self.assertEqual(coverage["unknown-2005"]["pdf_status"], "PDF not found")
+        self.assertEqual(coverage["nwerc-2025"]["pdf_status"], "Hosted PDF")
+
     def test_discovers_and_serves_pdfs_from_data_directory(self):
         shutil.copyfile(PDF, self.data / PDF.name)
         contest, = self.client.get("/api/contests").get_json()
