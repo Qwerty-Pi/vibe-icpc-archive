@@ -194,7 +194,7 @@ def create_app(data_dir=None):
         if relative in open_contests:
             return open_contests[relative]
         path = Path(relative)
-        if path.parent == Path("mirrors"):
+        if path.parent in {Path("open"), Path("mirrors")}:
             return read_json(data, path.with_suffix(".json"), None)
         return None
 
@@ -603,6 +603,7 @@ def create_app(data_dir=None):
         paths = []
         old_path = None
         moved = {}
+        created_sidecars = []
         try:
             with database(write=True) as db:
                 source_id = source_contest_id(db, contest_id)
@@ -641,6 +642,15 @@ def create_app(data_dir=None):
                             raise Invalid(f'A linked file named "{target.name}" already exists.') from error
                         moved[origin] = target
                         if target.suffix == ".pdf":
+                            original_path = str(origin.relative_to(data))
+                            if original_path in open_contests and not origin.with_suffix(".json").is_file():
+                                sidecar = target.with_suffix(".json")
+                                try:
+                                    with sidecar.open("x", encoding="utf-8") as stream:
+                                        created_sidecars.append(sidecar)
+                                        json.dump(open_contests[original_path], stream)
+                                except FileExistsError as error:
+                                    raise Invalid(f'A linked file named "{sidecar.name}" already exists.') from error
                             db.execute("INSERT OR IGNORE INTO imported VALUES (?)",
                                        (str(target.relative_to(data)),))
                     if catalog_row:
@@ -679,7 +689,7 @@ def create_app(data_dir=None):
                 db.execute("""INSERT INTO contest_metadata (id, title, year, region, area, prefer_upload)
                     VALUES (?, ?, ?, ?, ?, ?)""", (db_id, title, year, level, area, prefer_upload))
         except Exception:
-            for target in moved.values():
+            for target in [*moved.values(), *created_sidecars]:
                 target.unlink(missing_ok=True)
             for path in paths:
                 remove_managed(path)
