@@ -5,6 +5,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 import fcntl
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import sqlite3
@@ -17,7 +18,11 @@ from import_contests import (
     CATALOG_FILE, CATALOG_SOURCE, VALID_ID, normalise, public_request, utc_now, write_json,
 )
 from discovery import (
+<<<<<<< HEAD
     OPEN_ALIASES, PRIVATE_DIRECTORY, PRIVATE_PROGRESS_FILE, PRIVATE_TUTORIAL_DIRECTORY, read_json,
+=======
+    OPEN_ALIASES, PRIVATE_DIRECTORY, PRIVATE_PROGRESS_FILE, tutorial_pdf_DIRECTORY, read_json,
+>>>>>>> 3abc7b5 (init)
 )
 from icpcarchive_source import discover as discover_icpcarchive
 
@@ -85,7 +90,17 @@ def orientation(path):
             width, height = float(first.mediabox.width), float(first.mediabox.height)
             if int(first.get("/Rotate", 0) or 0) % 180:
                 width, height = height, width
-            return "tutorial" if width > height else "statement"
+            if width > height:
+                return "tutorial"
+            for page in pdf.pages[:2]:
+                try:
+                    lines = (page.extract_text() or "").splitlines()
+                except Exception:
+                    continue
+                heading = " ".join(" ".join(lines[:12]).split())
+                if re.search(r"\bcontest[ :–—-]+analysis\b", heading, re.I):
+                    return "tutorial"
+            return "statement"
     except Exception:
         return None
 
@@ -98,6 +113,9 @@ def reclassify_tutorials(directory, tutorial_directory):
         target = tutorial_directory / source.name
         try:
             if target.exists():
+                alternate = tutorial_directory / ".alternates"
+                alternate.mkdir(mode=0o700, exist_ok=True)
+                os.link(source, alternate / source.name)
                 source.unlink()
             else:
                 os.replace(source, target)
@@ -145,10 +163,10 @@ def backup(data, directory, tutorial_directory, workers, selected, classify_only
         write_json(data / PRIVATE_PROGRESS_FILE, progress)
 
     moved = reclassify_tutorials(directory, tutorial_directory)
-    report(f"Classified existing saved PDFs by first-page dimensions; moved {moved:,} landscape tutorials.")
+    report(f"Classified existing saved PDFs by first-page dimensions; moved {moved:,} tutorials.")
     if classify_only:
         progress["state"] = "Complete"
-        report(f"Classification complete. Moved {moved:,} landscape PDFs to tutorials; no downloads were started.")
+        report(f"Classification complete. Moved {moved:,} tutorial PDFs to tutorials; no downloads were started.")
         return
     report("Preparing the PDF backup and fetching alternate PDF addresses.")
     try:
@@ -219,7 +237,11 @@ def main():
         parser.error("--workers must be between 1 and 16")
     data = args.data_dir.resolve()
     directory = data / PRIVATE_DIRECTORY
+<<<<<<< HEAD
     tutorial_directory = data / PRIVATE_TUTORIAL_DIRECTORY
+=======
+    tutorial_directory = data / tutorial_pdf_DIRECTORY
+>>>>>>> 3abc7b5 (init)
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     tutorial_directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     with (directory / ".lock").open("w") as lock:
