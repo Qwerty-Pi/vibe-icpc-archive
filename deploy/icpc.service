@@ -1,0 +1,15 @@
+[Unit]
+Description=ICPC Problemset Archive
+After=network.target
+
+[Service]
+User=icpc
+Group=icpc
+WorkingDirectory=/srv/icpc
+Environment=ICPC_DATA_DIR=/var/lib/icpc
+StateDirectory=icpc
+ExecStart=/srv/icpc/.venv/bin/gunicorn --bind 127.0.0.1:8000 app:create_app()
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

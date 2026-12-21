@@ -1,0 +1,358 @@
+"""A filesystem-backed ICPC contest archive."""
+import json
+import os
+import re
+import sqlite3
+import unicodedata
+from contextlib import contextmanager
+from io import BytesIO
+from pathlib import Path
+from uuid import uuid4
+
+from flask import Flask, abort, jsonify, render_template, request, send_file
+from pypdf import PdfReader
+
+ROOT = Path(__file__).resolve().parent
+REGIONS = ("World Finals", "Regional", "Practice", "Other")
+ID_PATTERN = re.compile(r"[a-z0-9]+(?:[-_][a-z0-9]+)*")
+YEAR_PATTERN = re.compile(r"\b(?:19|20)\d{2}\b")
+FILE_LIMIT = 25 * 1024 * 1024
+BATCH_LIMIT = 30
+
+
+class Invalid(ValueError):
+    pass
+
+
+def slug(value):
+    value = unicodedata.normalize("NFKD", value).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-")[:75].rstrip("-") or "contest"
+
+
+def next_id(value, existing):
+    candidate, number = value, 2
+    while candidate in existing:
+        candidate = f"{value}-{number}"
+        number += 1
+    return candidate
+
+
+def title_candidate(value):
+    value = " ".join(str(value or "").split())
+    if not 5 <= len(value) <= 140:
+        return ""
+    if re.fullmatch(r"(?:the )?(?:icpc|acm-icpc|problem\s*(?:set|booklet|statements?)|contest|cover|untitled|document)(?:[ ._-]*\d+)?", value, re.I):
+        return ""
+    if re.search(r"\.pdf$|^Microsoft Word|^page \d+|^problem\s+[A-Z][.: ]", value, re.I):
+        return ""
+    return value
+
+
+def inspect_pdf(stream, filename):
+    if not re.search(r"\.pdf$", filename, re.I):
+        raise Invalid("Choose a PDF file.")
+    if b"%PDF-" not in stream.read(1024):
+        raise Invalid("This file is not a PDF.")
+    stream.seek(0)
+    try:
+        pdf = PdfReader(stream)
+        if pdf.is_encrypted:
+            raise Invalid("Remove the PDF password before importing.")
+        pages = len(pdf.pages)
+        if not pages:
+            raise Invalid("The PDF has no pages.")
+    except Invalid:
+        raise
+    except Exception as exc:
+        raise Invalid("This PDF could not be opened.") from exc
+
+    metadata, cover = "", ""
+    try:
+        metadata = title_candidate(pdf.metadata.title if pdf.metadata else "")
+    except Exception:
+        pass
+    try:
+        cover = (pdf.pages[0].extract_text() or "")[:4000]
+    except Exception:
+        pass
+
+    filename_title = re.sub(r"[_\-]+", " ", Path(filename).stem).strip()
+    filename_title = filename_title.title() if filename_title.islower() else filename_title
+    filename_title = re.sub(r"\bicpc\b", "ICPC", filename_title, flags=re.I)
+    lines = [title_candidate(line) for line in cover.splitlines()[:12]]
+    contest_words = r"icpc|world finals|regional|programming (?:contest|competition)|practice contest|qualifier"
+    heading = next((line for line in lines if re.search(contest_words, line, re.I)), "")
+    informative_metadata = re.search(contest_words, metadata, re.I)
+    informative_filename = re.search(contest_words, filename_title, re.I)
+    if informative_metadata:
+        title, source = metadata, "PDF metadata"
+    elif heading:
+        title, source = heading, "first page"
+    elif informative_filename or not metadata:
+        title, source = filename_title or "Untitled contest", "filename"
+    else:
+        title, source = metadata, "PDF metadata"
+
+    year = YEAR_PATTERN.search(f"{title} {filename_title} {cover[:600]}")
+    if re.search(r"world finals", title, re.I):
+        region = "World Finals"
+    elif re.search(r"practice|training", title, re.I):
+        region = "Practice"
+    elif re.search(r"regional|qualifier", title, re.I):
+        region = "Regional"
+    else:
+        region = "Other"
+    return {"title": title[:140], "id": slug(title), "year": year[0] if year else "",
+            "region": region, "pages": pages, "source": source}
+
+
+def validate(fields):
+    if not isinstance(fields, dict):
+        raise Invalid("Provide contest details.")
+    contest_id = str(fields.get("id") or "").strip().lower()
+    title = str(fields.get("title") or "").strip()
+    year = str(fields.get("year") or "").strip()
+    region = str(fields.get("region") or "Other")
+    if len(contest_id) > 80 or not ID_PATTERN.fullmatch(contest_id):
+        raise Invalid("Use up to 80 lowercase letters, numbers, hyphens or underscores for the ID.")
+    if not title or len(title) > 140:
+        raise Invalid("Enter a title of up to 140 characters.")
+    if year and not YEAR_PATTERN.fullmatch(year):
+        raise Invalid("Enter a four-digit year between 1900 and 2099.")
+    if region not in REGIONS:
+        raise Invalid("Choose a contest type.")
+    return contest_id, title, int(year) if year else None, region
+
+
+def create_app(data_dir=None):
+    app = Flask(__name__)
+    data = Path(data_dir or os.environ.get("ICPC_DATA_DIR") or ROOT / "data").resolve()
+    data.mkdir(parents=True, exist_ok=True)
+    uploads = data / ".uploads"
+    uploads.mkdir(exist_ok=True)
+    app.config.update(MAX_CONTENT_LENGTH=100 * 1024 * 1024, MAX_FORM_PARTS=100)
+
+    @contextmanager
+    def database(write=False):
+        connection = sqlite3.connect(data / ".archive.sqlite3")
+        connection.row_factory = sqlite3.Row
+        try:
+            with connection:
+                if write:
+                    connection.execute("BEGIN IMMEDIATE")
+                yield connection
+        finally:
+            connection.close()
+
+    with database(write=True) as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS contests (
+            id TEXT PRIMARY KEY, title TEXT NOT NULL, year INTEGER, region TEXT NOT NULL,
+            path TEXT NOT NULL UNIQUE, filename TEXT NOT NULL, pages INTEGER NOT NULL,
+            sample INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )""")
+        db.execute("CREATE TABLE IF NOT EXISTS imported (path TEXT PRIMARY KEY)")
+
+    def sync_directory():
+        candidates = []
+        for path in data.rglob("*"):
+            relative = path.relative_to(data)
+            if (path.suffix.lower() == ".pdf" and not any(part.startswith(".") for part in relative.parts)
+                    and path.is_file() and path.resolve() == path):
+                candidates.append((relative.as_posix(), path))
+        with database() as db:
+            known = {row[0] for row in db.execute("SELECT path FROM imported")}
+        pending = []
+        for relative, path in sorted(candidates):
+            if relative in known:
+                continue
+            try:
+                with path.open("rb") as stream:
+                    inferred = inspect_pdf(stream, path.name)
+            except (Invalid, OSError) as exc:
+                app.logger.warning("Skipping %s: %s", relative, exc)
+                continue
+            pending.append((relative, path, inferred))
+        if not pending:
+            return
+        with database(write=True) as db:
+            existing = {row[0] for row in db.execute("SELECT id FROM contests")}
+            for relative, path, inferred in pending:
+                if not db.execute("INSERT OR IGNORE INTO imported VALUES (?)", (relative,)).rowcount:
+                    continue
+                contest_id = next_id(inferred["id"], existing)
+                existing.add(contest_id)
+                db.execute("""INSERT INTO contests
+                    (id, title, year, region, path, filename, pages, sample)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (contest_id, inferred["title"], int(inferred["year"]) if inferred["year"] else None,
+                     inferred["region"], relative, path.name, inferred["pages"],
+                     int(relative.startswith("examples/"))))
+
+    def get_contest(db, contest_id):
+        row = db.execute("SELECT * FROM contests WHERE id = ?", (contest_id,)).fetchone()
+        if row is None:
+            abort(404)
+        return row
+
+    def public(row):
+        return {key: row[key] for key in row.keys() if key != "path"}
+
+    def read_upload(upload):
+        content = upload.stream.read(FILE_LIMIT + 1)
+        if len(content) > FILE_LIMIT:
+            raise Invalid("Each PDF must be 25 MB or smaller.")
+        filename = upload.filename.replace("\\", "/").rsplit("/", 1)[-1]
+        return content, filename, inspect_pdf(BytesIO(content), filename)
+
+    def remove_managed(path):
+        if path.startswith(".uploads/"):
+            try:
+                (data / path).unlink(missing_ok=True)
+            except OSError:
+                app.logger.exception("Could not remove managed PDF %s", path)
+
+    def store_upload(content, paths):
+        path = f".uploads/{uuid4().hex}.pdf"
+        with (data / path).open("xb") as stream:
+            paths.append(path)
+            stream.write(content)
+        return path
+
+    @app.before_request
+    def check_write_request():
+        if request.path.startswith("/api/") and request.method in {"POST", "PATCH", "DELETE"}:
+            if request.headers.get("X-Archive-Request") != "1":
+                return jsonify(error="Missing archive request header."), 403
+
+    @app.errorhandler(Invalid)
+    def invalid(exc):
+        return jsonify(error=str(exc)), 400
+
+    @app.errorhandler(404)
+    def missing(_):
+        return jsonify(error="This contest or PDF could not be found."), 404
+
+    @app.errorhandler(413)
+    def too_large(_):
+        return jsonify(error="Keep each request under 100 MB and each PDF under 25 MB."), 413
+
+    @app.get("/")
+    def home():
+        return render_template("index.html", regions=REGIONS)
+
+    @app.get("/api/contests")
+    def contests():
+        sync_directory()
+        with database() as db:
+            return jsonify([public(row) for row in db.execute("SELECT * FROM contests")
+                            if (data / row["path"]).is_file()])
+
+    @app.get("/api/contests/<contest_id>")
+    def contest(contest_id):
+        with database() as db:
+            return jsonify(public(get_contest(db, contest_id)))
+
+    @app.get("/api/contests/<contest_id>/pdf")
+    def pdf(contest_id):
+        with database() as db:
+            row = get_contest(db, contest_id)
+        path = data / row["path"]
+        if not path.is_file() or path.resolve() != path:
+            abort(404)
+        return send_file(path, mimetype="application/pdf", download_name=row["filename"],
+                         as_attachment=request.args.get("download") == "1", max_age=0)
+
+    @app.post("/api/inspect")
+    def infer():
+        files = request.files.getlist("files")
+        if not 1 <= len(files) <= BATCH_LIMIT:
+            raise Invalid(f"Choose 1 to {BATCH_LIMIT} PDF files.")
+        sync_directory()
+        with database() as db:
+            existing = {row[0] for row in db.execute("SELECT id FROM contests")}
+        results = []
+        for upload in files:
+            try:
+                _, filename, inferred = read_upload(upload)
+            except Invalid as exc:
+                results.append({"error": str(exc)})
+                continue
+            inferred["id"] = next_id(inferred["id"], existing)
+            existing.add(inferred["id"])
+            results.append({**inferred, "filename": filename})
+        return jsonify(results)
+
+    @app.post("/api/contests")
+    def create():
+        files = request.files.getlist("files")
+        try:
+            records = json.loads(request.form.get("records", "[]"))
+        except ValueError as exc:
+            raise Invalid("Provide valid contest details.") from exc
+        if not isinstance(records, list) or not 1 <= len(files) <= BATCH_LIMIT or len(records) != len(files):
+            raise Invalid(f"Provide details for each of 1 to {BATCH_LIMIT} PDF files.")
+        ids = [validate(fields) for fields in records]
+        sync_directory()
+        paths = []
+        created = []
+        try:
+            with database(write=True) as db:
+                for fields, upload in zip(ids, files):
+                    contest_id = fields[0]
+                    if db.execute("SELECT 1 FROM contests WHERE id = ?", (contest_id,)).fetchone():
+                        raise Invalid(f'The ID "{contest_id}" is already in use.')
+                    try:
+                        content, filename, inferred = read_upload(upload)
+                    except Invalid as exc:
+                        raise Invalid(f"{upload.filename}: {exc}") from exc
+                    path = store_upload(content, paths)
+                    db.execute("""INSERT INTO contests (id, title, year, region, path, filename, pages)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)""", (*fields, path, filename, inferred["pages"]))
+                    created.append(public(get_contest(db, contest_id)))
+        except Exception:
+            for path in paths:
+                remove_managed(path)
+            raise
+        return jsonify(created), 201
+
+    @app.patch("/api/contests/<contest_id>")
+    def update(contest_id):
+        fields = validate(request.form.to_dict())
+        replacement = request.files.get("file")
+        new_pdf = read_upload(replacement) if replacement and replacement.filename else None
+        paths = []
+        try:
+            with database(write=True) as db:
+                current = get_contest(db, contest_id)
+                if fields[0] != contest_id and db.execute(
+                        "SELECT 1 FROM contests WHERE id = ?", (fields[0],)).fetchone():
+                    raise Invalid(f'The ID "{fields[0]}" is already in use.')
+                path, filename, pages, sample = (current[key] for key in ("path", "filename", "pages", "sample"))
+                if new_pdf:
+                    content, filename, inferred = new_pdf
+                    path, pages, sample = store_upload(content, paths), inferred["pages"], 0
+                db.execute("""UPDATE contests SET id = ?, title = ?, year = ?, region = ?,
+                    path = ?, filename = ?, pages = ?, sample = ? WHERE id = ?""",
+                    (*fields, path, filename, pages, sample, contest_id))
+                updated = public(get_contest(db, fields[0]))
+        except Exception:
+            for path in paths:
+                remove_managed(path)
+            raise
+        if new_pdf:
+            remove_managed(current["path"])
+        return jsonify(updated)
+
+    @app.delete("/api/contests/<contest_id>")
+    def delete(contest_id):
+        with database(write=True) as db:
+            row = get_contest(db, contest_id)
+            db.execute("DELETE FROM contests WHERE id = ?", (contest_id,))
+        remove_managed(row["path"])
+        return "", 204
+
+    return app
+
+
+if __name__ == "__main__":
+    create_app().run(host=os.environ.get("HOST", "127.0.0.1"), port=int(os.environ.get("PORT", "8000")))

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f8f7f3">
+  <title>ICPC Archive · Contest Problemsets</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='archive.js') }}" defer></script>
+</head>
+<body>
+  <header class="header">
+    <div class="frame header-inner">
+      <a class="brand" href="/" aria-label="ICPC Archive home"><span class="brand-mark" aria-hidden="true">⌘</span>ICPC <span>Archive</span></a>
+      <a class="nav-current" href="#problemsets">Problemsets</a>
+      <div class="header-actions">
+        <button class="button secondary" type="button" data-upload="bulk"><i class="icon upload" aria-hidden="true"></i>Bulk upload</button>
+        <button class="button primary" type="button" data-upload="single"><i class="icon plus" aria-hidden="true"></i>Add contest</button>
+      </div>
+    </div>
+  </header>
+  <main class="frame">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="eyebrow"><span></span> COMPETITIVE PROGRAMMING LIBRARY</p>
+        <h1 id="hero-title">ICPC Problemset<br><em>Archive.</em></h1>
+        <p class="intro">Browse, collect, and manage contest problemsets from the International Collegiate Programming Contest.</p>
+        <a class="button dark" href="#problemsets">Browse problemsets <i class="icon down" aria-hidden="true"></i></a>
+      </div>
+      <figure class="hero-art">
+        <img src="{{ url_for('static', filename='cover.webp') }}" alt="An ICPC problem booklet on a red grid">
+      </figure>
+    </section>
+    <section class="catalog" id="problemsets" aria-labelledby="catalog-title">
+      <div class="section-head">
+        <div><h2 id="catalog-title">Problemsets</h2><p>Find a contest, open its problemset, or add one to the archive.</p></div>
+        <span class="collection-total" id="collection-total"></span>
+      </div>
+      <div class="toolbar">
+        <label class="search"><i class="icon magnify" aria-hidden="true"></i><input id="search" type="search" placeholder="Search titles or contest IDs…" aria-label="Search titles or contest IDs"></label>
+        <div class="filter-group">
+          <select id="year" aria-label="Filter by year"><option value="">All years</option></select>
+          <select id="region" aria-label="Filter by contest type"><option value="">All types</option>{% for region in regions %}<option>{{ region }}</option>{% endfor %}</select>
+          <select id="sort" aria-label="Sort problemsets"><option value="recent">Newest first</option><option value="oldest">Oldest first</option><option value="title">Title A–Z</option></select>
+        </div>
+      </div>
+      <p id="archive-status" class="archive-status" role="status">Loading problemsets…</p>
+      <div id="cards" class="cards"></div>
+      <noscript>Enable JavaScript to browse and manage this archive.</noscript>
+    </section>
+  </main>
+  <footer class="frame footer"><a class="brand" href="/"><span class="brand-mark" aria-hidden="true">⌘</span>ICPC <span>Archive</span></a><span>Contest problemset library</span></footer>
+
+  <dialog id="modal" aria-labelledby="modal-title">
+    <div class="modal-shell">
+      <header class="modal-header"><div><h2 id="modal-title"></h2><p id="modal-description"></p></div><button type="button" class="icon-button close" data-close aria-label="Close dialog">×</button></header>
+      <form id="modal-form"><div id="modal-body" class="modal-body"></div><p id="modal-error" class="error" role="alert" hidden></p><div id="modal-actions" class="modal-actions"></div></form>
+    </div>
+  </dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <template id="fields">
+    <div class="fields">
+      <label class="field wide">Contest title<input name="title" required maxlength="140" placeholder="e.g. 2024 ICPC World Finals"></label>
+      <label class="field wide">Contest ID<input name="id" required maxlength="80" pattern="[a-z0-9]+((_|-)[a-z0-9]+)*" placeholder="e.g. 2024-icpc-world-finals"><small>Lowercase letters, digits, hyphens, or underscores.</small></label>
+      <label class="field">Year<input name="year" type="number" min="1900" max="2099" placeholder="Optional"></label>
+      <label class="field">Contest type<select name="region">{% for region in regions %}<option>{{ region }}</option>{% endfor %}</select></label>
+    </div>
+  </template>
+</body>
+</html>

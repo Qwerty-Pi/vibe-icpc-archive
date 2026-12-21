@@ -1,0 +1,68 @@
+# ICPC Archive
+
+A browser-based archive for ICPC contest problemsets. Browse, search, filter, view, and download PDFs. Add or edit a contest with its own ID, or review and import a batch of PDFs.
+
+## Run locally
+
+Requires Python 3.10 or later.
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+python app.py
+```
+
+Open [localhost:8000](http://localhost:8000). Set `PORT` to change the port and `HOST` to change the listen address. The application has no sign-in and is intended for trusted local use. Put it behind access control before giving others network access.
+
+## Add PDFs
+
+- Drop PDFs into `data/` or any non-hidden subdirectory and refresh the archive. The first scan assigns each imported file a unique ID. Six labeled demonstration PDFs are included under `data/examples/`. Remove that directory to hide the demonstrations.
+- Use **Add contest** or **Bulk upload** to inspect PDFs and review suggested titles, IDs, years, and types before saving. The title heuristic uses PDF metadata, first-page text, and the filename. Scans without searchable text use metadata or the filename.
+- Use the contest menu to change an ID, edit catalog metadata, replace the PDF, or delete the entry. Contest IDs are lowercase and unique. Editing an ID changes the item's URL.
+- A bulk upload accepts up to 30 files, with a limit of 25 MB per PDF and 100 MB per request. Use several batches for larger collections.
+
+Set `ICPC_DATA_DIR` to use another data directory. Back up that whole directory, including `.archive.sqlite3` and `.uploads/`, to retain PDFs and edited metadata. Deleting or replacing a PDF uploaded through the website removes the old uploaded file. The archive retains PDFs supplied directly through the filesystem and records deleted entries so a later scan cannot silently bring them back.
+
+API clients should include the header `X-Archive-Request: 1` for write requests.
+
+## GitHub Actions deployment
+
+[The workflow](.github/workflows/ci-cd.yml) tests pull requests and pushes to `main`. A passing push to `main` can deploy over SSH to the VPS. The release script checks that the tested revision is still the tip of `main`, restarts Gunicorn, and checks the local HTTP endpoint. Caddy can continue proxying to `127.0.0.1:8000`.
+
+### One-time VPS setup
+
+Create the `icpc` service account and checkout on your Linux server. If the repository is private, authorize a separate read-only GitHub deploy key for the server before cloning.
+
+```sh
+sudo useradd --system --create-home --shell /bin/bash icpc
+sudo install -d -o icpc -g icpc /srv/icpc
+sudo -u icpc -H git clone git@github.com:Qwerty-Pi/vibe-icpc-archive.git /srv/icpc
+sudo -u icpc -H python3 -m venv /srv/icpc/.venv
+sudo -u icpc -H /srv/icpc/.venv/bin/python -m pip install -r /srv/icpc/requirements.txt gunicorn
+sudo install -m 644 /srv/icpc/deploy/icpc.service /etc/systemd/system/icpc.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now icpc.service
+curl --fail http://127.0.0.1:8000/
+```
+
+Systemd creates `/var/lib/icpc` for the database and PDFs. For an existing deployment, stop the old service and copy the contents of its complete data directory, including hidden files, into `/var/lib/icpc` before starting the new service. Give `icpc` ownership of the copied data. For a fresh deployment, place your contest PDFs under `/var/lib/icpc` or upload them through the site.
+
+Authorize the Actions SSH public key in the `icpc` account's `~/.ssh/authorized_keys`. Use `visudo` to grant only the restart command used by the release script.
+
+```sudoers
+icpc ALL=(root) NOPASSWD: /usr/bin/systemctl restart icpc.service
+```
+
+### GitHub environment
+
+In the repository settings, create an environment called `production` and restrict deployments to the `main` branch. Set these environment variables and secrets.
+
+| Name | Kind | Value |
+| --- | --- | --- |
+| `DEPLOY_HOST` | Variable | VPS DNS name or IP address |
+| `DEPLOY_USER` | Variable | `icpc` |
+| `DEPLOY_SSH_KEY` | Secret | Private key for the Actions SSH connection |
+| `DEPLOY_KNOWN_HOSTS` | Secret | VPS SSH host key entry, verified against the server |
+
+The release script updates application files in place. If a deploy fails after changing the checkout, restore a known-good commit in `/srv/icpc`, reinstall its requirements in `.venv`, and restart `icpc.service`. Keep backups of `/var/lib/icpc` separately from the application checkout.
