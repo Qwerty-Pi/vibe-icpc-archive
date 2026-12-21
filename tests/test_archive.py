@@ -29,8 +29,19 @@ class ArchiveTests(unittest.TestCase):
         return BytesIO(self.pdf), name
 
     def test_home_and_empty_catalog(self):
-        self.assertEqual(self.client.get("/").status_code, 200)
+        public = self.client.get("/")
+        admin = self.client.get("/admin/")
+        self.assertEqual(public.status_code, 200)
+        self.assertEqual(admin.status_code, 200)
+        self.assertNotIn(b'data-upload=', public.data)
+        self.assertIn(b'data-upload="bulk"', admin.data)
         self.assertEqual(self.client.get("/api/contests").get_json(), [])
+
+    def test_writes_use_admin_routes(self):
+        response = self.client.post("/api/contests", headers=WRITE_HEADERS)
+        self.assertEqual(response.status_code, 405)
+        response = self.client.post("/admin/api/contests")
+        self.assertEqual(response.status_code, 403)
 
     def test_discovers_and_serves_pdfs_from_data_directory(self):
         shutil.copyfile(PDF, self.data / PDF.name)
@@ -41,7 +52,7 @@ class ArchiveTests(unittest.TestCase):
             self.assertEqual(response.data, self.pdf)
 
     def test_bulk_import_with_editable_unique_ids_and_persistence(self):
-        response = self.client.post("/api/inspect", headers=WRITE_HEADERS, data={
+        response = self.client.post("/admin/api/inspect", headers=WRITE_HEADERS, data={
             "files": [self.upload("first.pdf"), self.upload("second.pdf")],
         })
         self.assertEqual(response.status_code, 200)
@@ -50,17 +61,17 @@ class ArchiveTests(unittest.TestCase):
         self.assertNotEqual(first["id"], second["id"])
 
         first["id"] = "custom-id"
-        response = self.client.post("/api/contests", headers=WRITE_HEADERS, data={
+        response = self.client.post("/admin/api/contests", headers=WRITE_HEADERS, data={
             "records": json.dumps([first, second]),
             "files": [self.upload("first.pdf"), self.upload("second.pdf")],
         })
         self.assertEqual(response.status_code, 201)
 
-        response = self.client.patch("/api/contests/custom-id", headers=WRITE_HEADERS, data={
+        response = self.client.patch("/admin/api/contests/custom-id", headers=WRITE_HEADERS, data={
             "id": "updated-id", "title": "Updated title", "year": "2025", "region": "World Finals",
         })
         self.assertEqual(response.status_code, 200)
-        response = self.client.delete("/api/contests/updated-id", headers=WRITE_HEADERS)
+        response = self.client.delete("/admin/api/contests/updated-id", headers=WRITE_HEADERS)
         self.assertEqual(response.status_code, 204)
 
         remaining, = self.make_client().get("/api/contests").get_json()
@@ -68,7 +79,7 @@ class ArchiveTests(unittest.TestCase):
 
     def test_bulk_import_rolls_back_on_duplicate_id(self):
         record = {"id": "duplicate", "title": "Contest", "year": "2025", "region": "Regional"}
-        response = self.client.post("/api/contests", headers=WRITE_HEADERS, data={
+        response = self.client.post("/admin/api/contests", headers=WRITE_HEADERS, data={
             "records": json.dumps([record, record]),
             "files": [self.upload("first.pdf"), self.upload("second.pdf")],
         })

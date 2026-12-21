@@ -8,15 +8,17 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <script src="{{ url_for('static', filename='archive.js') }}" defer></script>
 </head>
-<body>
+<body data-can-manage="{{ 'true' if can_manage else 'false' }}">
   <header class="header">
     <div class="frame header-inner">
       <a class="brand" href="/" aria-label="ICPC Archive home"><span class="brand-mark" aria-hidden="true">⌘</span>ICPC <span>Archive</span></a>
       <a class="nav-current" href="#problemsets">Problemsets</a>
+      {% if can_manage %}
       <div class="header-actions">
         <button class="button secondary" type="button" data-upload="bulk"><i class="icon upload" aria-hidden="true"></i>Bulk upload</button>
         <button class="button primary" type="button" data-upload="single"><i class="icon plus" aria-hidden="true"></i>Add contest</button>
       </div>
+      {% endif %}
     </div>
   </header>
   <main class="frame">
@@ -24,7 +26,7 @@
       <div class="hero-copy">
         <p class="eyebrow"><span></span> COMPETITIVE PROGRAMMING LIBRARY</p>
         <h1 id="hero-title">ICPC Problemset<br><em>Archive.</em></h1>
-        <p class="intro">Browse, collect, and manage contest problemsets from the International Collegiate Programming Contest.</p>
+        <p class="intro">{{ 'Browse, collect, and manage' if can_manage else 'Browse and download' }} contest problemsets from the International Collegiate Programming Contest.</p>
         <a class="button dark" href="#problemsets">Browse problemsets <i class="icon down" aria-hidden="true"></i></a>
       </div>
       <figure class="hero-art">
@@ -33,7 +35,7 @@
     </section>
     <section class="catalog" id="problemsets" aria-labelledby="catalog-title">
       <div class="section-head">
-        <div><h2 id="catalog-title">Problemsets</h2><p>Find a contest, open its problemset, or add one to the archive.</p></div>
+        <div><h2 id="catalog-title">Problemsets</h2><p>{{ 'Find a contest, open its problemset, or add one to the archive.' if can_manage else 'Find a contest and download its problemset.' }}</p></div>
         <span class="collection-total" id="collection-total"></span>
       </div>
       <div class="toolbar">
@@ -58,6 +60,7 @@
     </div>
   </dialog>
   <div id="toast" class="toast" role="status" hidden></div>
+  {% if can_manage %}
   <template id="fields">
     <div class="fields">
       <label class="field wide">Contest title<input name="title" required maxlength="140" placeholder="e.g. 2024 ICPC World Finals"></label>
@@ -66,5 +69,6 @@
       <label class="field">Contest type<select name="region">{% for region in regions %}<option>{{ region }}</option>{% endfor %}</select></label>
     </div>
   </template>
+  {% endif %}
 </body>
 </html>

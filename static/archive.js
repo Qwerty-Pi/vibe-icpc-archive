@@ -12,6 +12,7 @@ const year = $("#year");
 const region = $("#region");
 const sort = $("#sort");
 const status = $("#archive-status");
+const canManage = document.body.dataset.canManage === "true";
 let contests = [];
 let dialogVersion = 0;
 let toastTimer;
@@ -50,7 +51,8 @@ function pdfLink(contest, className) {
 
 async function api(path, options = {}) {
   if (options.method) options.headers = { "X-Archive-Request": "1" };
-  const response = await fetch("/api/" + path, options);
+  const prefix = options.method ? "/admin/api/" : "/api/";
+  const response = await fetch(prefix + path, options);
   if (!response.ok) {
     const failure = await response.json().catch(() => ({}));
     throw new Error(failure.error || "The request failed. Please try again.");
@@ -83,6 +85,15 @@ function card(contest) {
   heading.append(button(contest.title, "", () => showDetails(contest)));
   const info = element("p", "card-meta", [contest.year, contest.id].filter(Boolean).join(" · "));
   const footer = element("div", "card-bottom");
+  footer.append(
+    pdfLink(contest, "pdf-link"),
+    canManage ? contestMenu(contest) : link("Download PDF", "pdf-link", pdfURL(contest) + "?download=1")
+  );
+  article.append(top, heading, info, footer);
+  return article;
+}
+
+function contestMenu(contest) {
   const tools = element("details", "card-tools");
   const summary = element("summary", "icon-button", "⋯");
   summary.setAttribute("aria-label", "Actions for " + contest.title);
@@ -95,9 +106,7 @@ function card(contest) {
     button("Delete contest", "danger", open(deleteContest))
   );
   tools.append(summary, menu);
-  footer.append(pdfLink(contest, "pdf-link"), tools);
-  article.append(top, heading, info, footer);
-  return article;
+  return tools;
 }
 
 function closeMenus(except) {
@@ -125,12 +134,14 @@ function render() {
   if (matches.length) return;
   const empty = element("div", "empty");
   empty.append(element("h3", "", contests.length ? "No matching problemsets" : "The archive is empty"));
-  empty.append(contests.length
-    ? button("Clear filters", "button secondary", () => {
-        search.value = year.value = region.value = "";
-        render();
-      })
-    : button("Add a contest", "button primary", () => uploadDialog(false)));
+  if (contests.length) {
+    empty.append(button("Clear filters", "button secondary", () => {
+      search.value = year.value = region.value = "";
+      render();
+    }));
+  } else if (canManage) {
+    empty.append(button("Add a contest", "button primary", () => uploadDialog(false)));
+  }
   cards.append(empty);
 }
 
@@ -224,8 +235,8 @@ function showDetails(contest) {
     ["Pages", contest.pages]
   ]) list.append(element("dt", "", name), element("dd", "", value));
   body.append(list);
+  if (canManage) actions.append(button("Edit contest", "button secondary", () => editContest(contest)));
   actions.append(
-    button("Edit contest", "button secondary", () => editContest(contest)),
     link("Download PDF", "button secondary", pdfURL(contest) + "?download=1"),
     pdfLink(contest, "button primary")
   );

@@ -13,7 +13,7 @@ python -m pip install -r requirements.txt
 python app.py
 ```
 
-Open [localhost:8000](http://localhost:8000). Set `PORT` to change the port and `HOST` to change the listen address. The application has no sign-in and is intended for trusted local use. Put it behind access control before giving others network access.
+Open [localhost:8000](http://localhost:8000) to browse, or [localhost:8000/admin/](http://localhost:8000/admin/) to manage contests. Set `PORT` to change the port and `HOST` to change the listen address. The Flask app relies on its reverse proxy for administrator sign-in. Keep Gunicorn on loopback and require authentication on the entire `/admin/` prefix before exposing the public archive.
 
 ## Add PDFs
 
@@ -24,11 +24,11 @@ Open [localhost:8000](http://localhost:8000). Set `PORT` to change the port and 
 
 Set `ICPC_DATA_DIR` to use another data directory. Back up that whole directory, including `.archive.sqlite3` and `.uploads/`, to retain PDFs and edited metadata. Deleting or replacing a PDF uploaded through the website removes the old uploaded file. The archive retains PDFs supplied directly through the filesystem and records deleted entries so a later scan cannot silently bring them back.
 
-API clients should include the header `X-Archive-Request: 1` for write requests.
+Write endpoints live under `/admin/api/` and require the header `X-Archive-Request: 1` in addition to any authentication enforced by the proxy.
 
 ## GitHub Actions deployment
 
-[The workflow](.github/workflows/ci-cd.yml) tests pull requests and pushes to `main`. A passing push to `main` can deploy over SSH to the VPS. The release script checks that the tested revision is still the tip of `main`, restarts Gunicorn, and checks the local HTTP endpoint. Caddy can continue proxying to `127.0.0.1:8000`.
+[The workflow](.github/workflows/ci-cd.yml) tests pull requests and pushes to `main`. A passing push to `main` can deploy over SSH to the VPS. The release script checks that the tested revision is still the tip of `main`, restarts Gunicorn, and checks the local HTTP endpoint. The VPS [Nginx configuration](deploy/nginx-icpc.conf) proxies to `127.0.0.1:8000`. It serves public browsing and downloads and requires authentication on `/admin/`, including `/admin/api/`. Install proxy changes as root and run `nginx -t` before reloading Nginx.
 
 ### One-time VPS setup
 

@@ -220,7 +220,7 @@ def create_app(data_dir=None):
 
     @app.before_request
     def check_write_request():
-        if request.path.startswith("/api/") and request.method in {"POST", "PATCH", "DELETE"}:
+        if request.path.startswith("/admin/api/") and request.method in {"POST", "PATCH", "DELETE"}:
             if request.headers.get("X-Archive-Request") != "1":
                 return jsonify(error="Missing archive request header."), 403
 
@@ -238,7 +238,11 @@ def create_app(data_dir=None):
 
     @app.get("/")
     def home():
-        return render_template("index.html", regions=REGIONS)
+        return render_template("index.html", regions=REGIONS, can_manage=False)
+
+    @app.get("/admin/")
+    def admin():
+        return render_template("index.html", regions=REGIONS, can_manage=True)
 
     @app.get("/api/contests")
     def contests():
@@ -262,7 +266,7 @@ def create_app(data_dir=None):
         return send_file(path, mimetype="application/pdf", download_name=row["filename"],
                          as_attachment=request.args.get("download") == "1", max_age=0)
 
-    @app.post("/api/inspect")
+    @app.post("/admin/api/inspect")
     def infer():
         files = request.files.getlist("files")
         if not 1 <= len(files) <= BATCH_LIMIT:
@@ -282,7 +286,7 @@ def create_app(data_dir=None):
             results.append({**inferred, "filename": filename})
         return jsonify(results)
 
-    @app.post("/api/contests")
+    @app.post("/admin/api/contests")
     def create():
         files = request.files.getlist("files")
         try:
@@ -315,7 +319,7 @@ def create_app(data_dir=None):
             raise
         return jsonify(created), 201
 
-    @app.patch("/api/contests/<contest_id>")
+    @app.patch("/admin/api/contests/<contest_id>")
     def update(contest_id):
         fields = validate(request.form.to_dict())
         replacement = request.files.get("file")
@@ -343,7 +347,7 @@ def create_app(data_dir=None):
             remove_managed(current["path"])
         return jsonify(updated)
 
-    @app.delete("/api/contests/<contest_id>")
+    @app.delete("/admin/api/contests/<contest_id>")
     def delete(contest_id):
         with database(write=True) as db:
             row = get_contest(db, contest_id)
