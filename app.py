@@ -359,6 +359,7 @@ def create_app(data_dir=None):
         return jsonify(scan)
 
     @app.get("/admin/private-pdfs/<contest_id>")
+    @app.get("/admin/statements/<contest_id>")
     def private_pdf(contest_id):
         if not ID_PATTERN.fullmatch(contest_id):
             abort(404)
@@ -369,6 +370,7 @@ def create_app(data_dir=None):
                          as_attachment=True, max_age=0)
 
     @app.get("/admin/private-tutorials/<contest_id>")
+    @app.get("/admin/tutorials/<contest_id>")
     def private_tutorial(contest_id):
         if not ID_PATTERN.fullmatch(contest_id):
             abort(404)

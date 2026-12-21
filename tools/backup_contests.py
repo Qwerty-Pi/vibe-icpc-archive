@@ -134,7 +134,7 @@ def save_one(directory, tutorial_directory, contest_id, local, urls):
 def backup(data, directory, tutorial_directory, workers, selected, classify_only=False):
     catalog = read_json(data, CATALOG_FILE, {"contests": []})
     if not catalog["contests"]:
-        raise SystemExit("Run contest discovery before the private backup.")
+        raise SystemExit("Run contest discovery before the PDF backup.")
     progress = {"state": "Running", "total": 0, "processed": 0, "saved": 0,
                 "tutorial_saved": 0, "existing": 0, "tutorial_existing": 0,
                 "unavailable": 0, "events": []}
@@ -145,12 +145,12 @@ def backup(data, directory, tutorial_directory, workers, selected, classify_only
         write_json(data / PRIVATE_PROGRESS_FILE, progress)
 
     moved = reclassify_tutorials(directory, tutorial_directory)
-    report(f"Classified existing private PDFs by first-page dimensions; moved {moved:,} landscape tutorials.")
+    report(f"Classified existing saved PDFs by first-page dimensions; moved {moved:,} landscape tutorials.")
     if classify_only:
         progress["state"] = "Complete"
-        report(f"Classification complete. Moved {moved:,} landscape PDFs to private tutorials; no downloads were started.")
+        report(f"Classification complete. Moved {moved:,} landscape PDFs to tutorials; no downloads were started.")
         return
-    report("Preparing the private backup and fetching alternate PDF addresses.")
+    report("Preparing the PDF backup and fetching alternate PDF addresses.")
     try:
         with public_request(CATALOG_SOURCE + "catalogue.json") as response:
             _, _, sources = normalise(json.load(response))
@@ -213,7 +213,7 @@ def main():
     parser.add_argument("--workers", type=int, default=8)
     parser.add_argument("--contest", action="append", default=[], help="Check only this contest ID; repeatable.")
     parser.add_argument("--classify-existing-only", action="store_true",
-                        help="Move existing landscape private PDFs into the tutorials directory without downloading.")
+                        help="Move existing landscape saved PDFs into the tutorials directory without downloading.")
     args = parser.parse_args()
     if not 1 <= args.workers <= 16:
         parser.error("--workers must be between 1 and 16")
@@ -226,7 +226,7 @@ def main():
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise SystemExit("A private PDF backup is already running.")
+            raise SystemExit("A PDF backup is already running.")
         backup(data, directory, tutorial_directory, args.workers, set(args.contest), args.classify_existing_only)
 
 

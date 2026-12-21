@@ -152,7 +152,7 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(self.client.get("/admin/private-pdfs/private-2025").status_code, 303)
         self.sign_in()
         entry, = self.client.get("/api/contests").json
-        self.assertEqual(entry["statement_url"], "/admin/private-pdfs/private-2025")
+        self.assertEqual(entry["statement_url"], "/admin/statements/private-2025")
         result = self.client.get("/admin/api/coverage").json
         self.assertEqual(result["private_count"], 1)
         self.assertTrue(result["rows"][0]["private_copy"])
