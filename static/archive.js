@@ -1,8 +1,7 @@
 "use strict";
 
 const $ = (selector, root = document) => root.querySelector(selector);
-const cards = $("#cards");
-const adminContests = $("#admin-contests");
+const contestRows = $("#contest-rows");
 const modal = $("#modal");
 const form = $("#modal-form");
 const body = $("#modal-body");
@@ -75,34 +74,6 @@ function notify(message) {
   toastTimer = setTimeout(() => { toast.hidden = true; }, 4500);
 }
 
-function card(contest) {
-  const article = element("article", "card");
-  const top = element("div", "card-top");
-  const documentIcon = element("span", "document");
-  documentIcon.setAttribute("aria-hidden", "true");
-  documentIcon.append(element("span", "file-glyph"));
-  const tags = element("div", "card-tags");
-  const tag = element("span", "tag", contest.region);
-  tag.dataset.type = contest.region;
-  if (contest.sample) tags.append(element("span", "tag sample", "Sample"));
-  if (contest.pdf_url) tags.append(element("span", "tag sample", "External PDF"));
-  tags.append(tag);
-  top.append(documentIcon, tags);
-
-  const heading = element("h3");
-  heading.append(button(contest.title, "", () => showDetails(contest)));
-  const info = element("p", "card-meta", [contest.year, contest.id].filter(Boolean).join(" · "));
-  const footer = element("div", "card-bottom");
-  footer.append(pdfLink(contest, "pdf-link"));
-  if (contest.pdf_url) {
-    if (canManage) footer.append(button("Add local PDF", "button secondary", () => uploadDialog(false, contest)));
-  } else {
-    footer.append(canManage ? contestMenu(contest) : link("Download PDF", "pdf-link", pdfURL(contest) + "?download=1"));
-  }
-  article.append(top, heading, info, footer);
-  return article;
-}
-
 function adminRow(contest) {
   const row = element("tr", "admin-contest-row");
   const yearCell = element("td", "admin-year", contest.year || "—");
@@ -121,6 +92,28 @@ function adminRow(contest) {
   actionsCell.append(contestMenu(contest));
   row.append(yearCell, titleCell, typeCell, pdfCell, actionsCell);
   return row;
+}
+
+function publicRow(contest) {
+  const row = element("tr", "admin-contest-row");
+  const yearCell = element("td", "admin-year", contest.year || "—");
+  const titleCell = element("td", "admin-title-cell");
+  titleCell.append(button(contest.title, "admin-title-button", () => showDetails(contest)));
+  titleCell.append(element("small", "", contest.id));
+  const typeCell = element("td");
+  const type = element("span", "tag", contest.region);
+  type.dataset.type = contest.region;
+  typeCell.append(type);
+  if (contest.area) typeCell.append(element("small", "admin-area", contest.area));
+  const pdfCell = element("td");
+  pdfCell.append(pdfLink(contest, "pdf-link"));
+  if (contest.pdf_url) pdfCell.append(element("small", "", "External PDF"));
+  row.append(yearCell, titleCell, typeCell, pdfCell);
+  return row;
+}
+
+function contestRow(contest) {
+  return canManage ? adminRow(contest) : publicRow(contest);
 }
 
 function contestMenu(contest) {
@@ -167,8 +160,7 @@ function render() {
     ? `Showing ${start + 1}–${Math.min(start + pageSize, matches.length)} of ${matches.length} problemsets`
     : "No problemsets to show";
   const visible = matches.slice(start, start + pageSize);
-  if (canManage) adminContests.replaceChildren(...visible.map(adminRow));
-  else cards.replaceChildren(...visible.map(card));
+  contestRows.replaceChildren(...visible.map(contestRow));
   const pages = $("#catalog-pages");
   pages.hidden = totalPages <= 1;
   pages.replaceChildren();
@@ -187,24 +179,12 @@ function render() {
   }
   if (matches.length) return;
   if (canManage) {
-    const row = element("tr", "admin-empty");
+    const row = element("tr", "archive-empty");
     const cell = element("td", "", "No matching problemsets.");
-    cell.colSpan = 5;
+    cell.colSpan = canManage ? 5 : 4;
     row.append(cell);
-    adminContests.replaceChildren(row);
-    return;
+    contestRows.replaceChildren(row);
   }
-  const empty = element("div", "empty");
-  empty.append(element("h3", "", contests.length ? "No matching problemsets" : "The archive is empty"));
-  if (contests.length) {
-    empty.append(button("Clear filters", "button secondary", () => {
-      search.value = year.value = region.value = "";
-      render();
-    }));
-  } else if (canManage) {
-    empty.append(button("Add a contest", "button primary", () => uploadDialog(false)));
-  }
-  cards.append(empty);
 }
 
 async function loadContests() {
