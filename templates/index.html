@@ -16,6 +16,7 @@
       <a class="nav-current" href="#problemsets">Problemsets</a>
       {% if can_manage %}
       <div class="header-actions">
+        <a class="button secondary" href="{{ url_for('coverage') }}">Coverage</a>
         <button class="button secondary" type="button" data-upload="bulk"><i class="icon upload" aria-hidden="true"></i>Bulk upload</button>
         <button class="button primary" type="button" data-upload="single"><i class="icon plus" aria-hidden="true"></i>Add contest</button>
         <form class="sign-out" method="post" action="{{ url_for('admin_logout') }}">

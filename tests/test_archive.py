@@ -81,6 +81,17 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(response.location, "/admin/login")
         self.assertEqual(self.client.post("/admin/api/contests", headers=self.write_headers).status_code, 401)
 
+    def test_coverage_requires_admin_and_reads_progress(self):
+        self.assertEqual(self.client.get("/admin/coverage").status_code, 303)
+        self.assertEqual(self.client.get("/admin/api/coverage/progress").status_code, 401)
+        self.sign_in()
+        (self.data / ".contest-discovery-progress.json").write_text(
+            json.dumps({"state": "Running", "processed": 5}), encoding="utf-8"
+        )
+        self.assertEqual(self.client.get("/admin/coverage").status_code, 200)
+        self.assertEqual(self.client.get("/admin/api/coverage/progress").json["processed"], 5)
+        self.assertEqual(self.client.get("/admin/api/coverage").json["rows"], [])
+
     def test_discovers_and_serves_pdfs_from_data_directory(self):
         shutil.copyfile(PDF, self.data / PDF.name)
         contest, = self.client.get("/api/contests").get_json()

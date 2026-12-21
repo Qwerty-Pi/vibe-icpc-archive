@@ -130,3 +130,22 @@ dialog::backdrop{background:#28231ed0}
 .login-form .button{margin-top:3px}
 .sign-out{margin:0}
 @media(max-width:470px){.header-inner:has(.sign-out){height:auto;min-height:65px;flex-wrap:wrap;row-gap:7px;padding-block:9px}.sign-out .button{padding-inline:7px}}
+
+.coverage{padding-block:36px 56px}
+.coverage h1{font-size:clamp(37px,6vw,60px)}
+.coverage h2{font-size:25px}
+.coverage-panel{background:var(--paper);border:1px solid var(--line);border-radius:10px;margin-top:18px;padding:clamp(13px,2vw,22px)}
+.coverage-panel .section-head{margin-bottom:11px}
+.coverage-panel progress{width:100%;accent-color:var(--red);margin-top:10px}
+.progress-log{list-style:none;margin:10px 0 0;padding:0;max-height:220px;overflow:auto}
+.progress-log li{display:grid;grid-template-columns:100px 1fr;gap:10px;padding:5px 0;border-top:1px solid var(--line)}
+.progress-log time,.coverage-table small{color:var(--muted);font:12px var(--mono)}
+.coverage-toolbar{margin:12px 0}
+.coverage-gaps{display:flex;gap:8px;align-items:center;color:var(--muted)}
+.coverage-gaps input{min-height:0}
+.coverage-table-wrap{overflow:auto}
+.coverage-table{width:100%;min-width:620px;border-collapse:collapse;text-align:left}
+.coverage-table th,.coverage-table td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.coverage-table thead{background:var(--bg)}
+.coverage-table small{display:block;margin-top:3px}
+.coverage-table a:hover{text-decoration:underline}

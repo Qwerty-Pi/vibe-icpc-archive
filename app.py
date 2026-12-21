@@ -16,8 +16,10 @@ from flask import Flask, abort, jsonify, redirect, render_template, request, sen
 from pypdf import PdfReader
 from werkzeug.security import check_password_hash
 
+from discovery import CATALOG_FILE, CATALOG_SOURCE, PROGRESS_FILE, coverage_rows, coverage_summary, read_json
+
 ROOT = Path(__file__).resolve().parent
-REGIONS = ("World Finals", "Regional", "Practice", "Other")
+REGIONS = ("World Finals", "Super-regional", "Regional", "Subregional", "Practice", "Other")
 ID_PATTERN = re.compile(r"[a-z0-9]+(?:[-_][a-z0-9]+)*")
 YEAR_PATTERN = re.compile(r"\b(?:19|20)\d{2}\b")
 FILE_LIMIT = 25 * 1024 * 1024
@@ -323,6 +325,27 @@ def create_app(data_dir=None):
     @app.get("/admin/")
     def admin():
         return render_template("index.html", regions=REGIONS, can_manage=True, csrf_token=session["csrf"])
+
+    @app.get("/admin/coverage")
+    def coverage():
+        return render_template("coverage.html", source=CATALOG_SOURCE)
+
+    @app.get("/admin/api/coverage/progress")
+    def coverage_progress():
+        return jsonify(read_json(data, PROGRESS_FILE, {"state": "Not started", "events": []}))
+
+    @app.get("/admin/api/coverage")
+    def coverage_data():
+        sync_directory()
+        catalog = read_json(data, CATALOG_FILE, {"contests": [], "series": []})
+        with database() as db:
+            local = [dict(row) for row in db.execute("SELECT * FROM contests")
+                     if (data / row["path"]).is_file()]
+        rows = coverage_rows(catalog["contests"], local)
+        rows.sort(key=lambda row: (-(row["year"] or 0), row["title"].casefold(), row["id"]))
+        years = sorted({row["year"] for row in rows if row["year"]}, reverse=True)
+        return jsonify(rows=rows, years=years, tiers=REGIONS, series=catalog["series"],
+                       summary=coverage_summary(rows))
 
     @app.get("/api/contests")
     def contests():

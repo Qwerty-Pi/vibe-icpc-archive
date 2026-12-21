@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Contest coverage · ICPC Archive</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='coverage.js') }}" defer></script>
+</head>
+<body>
+  <header class="header">
+    <div class="frame header-inner">
+      <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">⌘</span>ICPC <span>Archive</span></a>
+      <a class="button secondary" href="{{ url_for('admin') }}">Manage problemsets</a>
+    </div>
+  </header>
+  <main class="frame coverage">
+    <div class="section-head"><div><h1>Contest coverage</h1><p>Contest evidence and PDF availability by edition year.</p></div></div>
+    <section class="coverage-panel" aria-labelledby="progress-title">
+      <div class="section-head"><h2 id="progress-title">Live import progress</h2><span id="run-state" class="collection-total">Loading</span></div>
+      <p id="progress-summary" role="status"></p>
+      <progress id="progress-bar" hidden></progress>
+      <ol id="progress-log" class="progress-log" aria-label="Recent import events"></ol>
+    </section>
+    <section class="coverage-panel" aria-labelledby="edition-title">
+      <div class="section-head"><h2 id="edition-title">Contest editions</h2><span id="coverage-total" class="collection-total"></span></div>
+      <p class="coverage-source">Edition years follow contest numbering. An undocumented edition or missing PDF may still exist. <a class="pdf-link" href="{{ source }}">Upstream catalogue ↗</a></p>
+      <div class="toolbar coverage-toolbar">
+        <label class="search"><i class="icon magnify" aria-hidden="true"></i><input id="coverage-search" type="search" placeholder="Search contests or IDs…" aria-label="Search contests or IDs"></label>
+        <div class="filter-group">
+          <select id="coverage-year" aria-label="Edition year"></select>
+          <select id="coverage-tier" aria-label="Contest tier"></select>
+          <select id="coverage-pdf" aria-label="PDF availability"><option value="">All PDF statuses</option><option>Hosted PDF</option><option>External PDF</option><option>PDF not found</option><option>Source unavailable</option><option>Checking sources</option></select>
+        </div>
+      </div>
+      <label class="coverage-gaps"><input id="coverage-gaps" type="checkbox"> Include years with no recorded edition for an active series</label>
+      <p id="table-summary" class="archive-status" role="status"></p>
+      <div class="coverage-table-wrap">
+        <table class="coverage-table">
+          <thead><tr><th scope="col">Contest</th><th scope="col">Tier</th><th scope="col">Super-region</th><th scope="col">Existence</th><th scope="col">Problemset</th></tr></thead>
+          <tbody id="coverage-rows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
