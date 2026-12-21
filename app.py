@@ -367,7 +367,8 @@ def create_app(data_dir=None):
         if not path.is_file() or path.resolve() != path:
             abort(404)
         return send_file(path, mimetype="application/pdf", download_name=f"{contest_id}.pdf",
-                         as_attachment=True, max_age=0)
+                         as_attachment=request.path.startswith("/admin/private-pdfs/") or request.args.get("download") == "1",
+                         max_age=0)
 
     @app.get("/admin/private-tutorials/<contest_id>")
     @app.get("/admin/tutorials/<contest_id>")

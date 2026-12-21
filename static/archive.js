@@ -91,10 +91,6 @@ function contestRow(contest) {
   if (contest.area) typeCell.append(element("small", "admin-area", contest.area));
   const pdfCell = element("td");
   if (hasStatement(contest)) pdfCell.append(pdfLink(contest, "pdf-link"));
-  if (contest.source_pdf_url || contest.source) {
-    if (hasStatement(contest)) pdfCell.append(element("br"));
-    pdfCell.append(link("Source ↗", "pdf-link", contest.source_pdf_url || contest.source));
-  }
   if (contest.tutorial_url) {
     if (pdfCell.childNodes.length) pdfCell.append(element("br"));
     pdfCell.append(link("Download tutorial", "pdf-link", contest.tutorial_url));
