@@ -109,20 +109,37 @@ def similarity(left, right):
 
 
 
-def edition_id(url, year):
-    """Use the edition location and keep division qualifiers before the year."""
+def location_slug(text):
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+
+
+def edition_id(url, year, title):
+    """Prefer a location in the title and keep division qualifiers before the year."""
     parts = unquote(urlsplit(url).path).strip("/").split("/")
     edition_index = next((i for i, part in enumerate(parts) if YEAR.search(part)), None)
     if edition_index is None:
         return None
-    edition = parts[edition_index].rsplit(".", 1)[0]
-    location = YEAR.sub("", edition).lower()
-    location = re.sub(r"\b(?:the|acm|icpc|asia|programming|regional|contest)\b", "", location)
-    location = re.sub(r"[^a-z0-9]+", "-", location).strip("-")
-    if not location and edition_index:
-        location = re.sub(r"[^a-z0-9]+", "-", parts[edition_index - 1].lower()).strip("-")
-    result = f"{location[:69].rstrip('-')}-{year}"
-    return result if location and VALID_ID.fullmatch(result) else None
+    edition = re.sub(r"\.(?:html|pdf)$", "", parts[edition_index], flags=re.I)
+    wording = YEAR.sub("", edition).lower()
+    division = re.search(r"\bdiv(?:ision)?[ ._-]*(\d+)\b", wording)
+    if division:
+        wording = wording[:division.start()] + wording[division.end():]
+    wording = re.sub(r"\b(?:the|acm|icpc|programming|regional|contest)\b", "", wording)
+    location = location_slug(wording)
+    if edition_index:
+        # The containing series identifies the city on many of the regional pages.
+        # Prefer it only when it is also named in the contest title.
+        series = location_slug(parts[edition_index - 1])
+        title_slug = f"-{location_slug(title)}-"
+        if series and f"-{series}-" in title_slug:
+            location = series
+        elif not location:
+            location = series
+    if not location:
+        return None
+    suffix = f"-div-{division[1]}-{year}" if division else f"-{year}"
+    result = location[:80 - len(suffix)].rstrip("-") + suffix
+    return result if VALID_ID.fullmatch(result) else None
 
 
 def discover(contests, log=lambda _message: None, missing=None):
@@ -208,13 +225,13 @@ def discover(contests, log=lambda _message: None, missing=None):
                         break
             if not edition or not (links or problems):
                 continue
-            key = existing["id"] if existing else edition_id(url, year)
-            if not key or key in missing:
-                continue
             title = " ".join(label.removeprefix("ICPC Archives ").split())
             if not words(YEAR.sub("", title)):
                 title = edition.replace("-", " ").replace("_", " ")
             title = re.sub(r"^ICPC\s+", "", title, flags=re.I)
+            key = existing["id"] if existing else edition_id(url, year, title)
+            if not key or key in missing:
+                continue
             level = "regional"
             if "world finals" in title.lower():
                 level = "world-finals"

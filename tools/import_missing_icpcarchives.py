@@ -123,7 +123,7 @@ def rename_existing(data, directory):
     for old_id, record in list(records.items()):
         if not old_id.startswith("icpcarchives-"):
             continue
-        new_id = edition_id(record["source"], record["year"])
+        new_id = edition_id(record["source"], record["year"], record["title"])
         source = directory / f"{old_id}.pdf"
         if not new_id or not source.is_file():
             continue
