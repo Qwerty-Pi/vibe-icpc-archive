@@ -136,6 +136,26 @@ class ArchiveTests(unittest.TestCase):
         with self.client.get("/api/contests/euc-2025/pdf") as response:
             self.assertEqual(response.data, self.pdf)
 
+    def test_private_backup_only_served_to_signed_in_admin(self):
+        private_directory = self.data / ".private-pdfs"
+        private_directory.mkdir(mode=0o700)
+        shutil.copyfile(PDF, private_directory / "private-2025.pdf")
+        fixture = {"contests": [{"id": "private-2025", "title": "Private test 2025", "year": 2025,
+                                 "region": "Regional", "existence": "Documented", "pdf_status": "PDF not found"}],
+                   "series": []}
+        (self.data / ".contest-catalogue.json").write_text(json.dumps(fixture), encoding="utf-8")
+        self.assertEqual(self.client.get("/api/contests").json, [])
+        self.assertEqual(self.client.get("/api/contests/private-2025/pdf").status_code, 404)
+        self.assertEqual(self.client.get("/admin/private-pdfs/private-2025").status_code, 303)
+        self.sign_in()
+        result = self.client.get("/admin/api/coverage").json
+        self.assertEqual(result["private_count"], 1)
+        self.assertTrue(result["rows"][0]["private_copy"])
+        with self.client.get("/admin/private-pdfs/private-2025") as response:
+            self.assertIn("attachment", response.headers["Content-Disposition"])
+            self.assertIn("no-store", response.headers["Cache-Control"])
+            self.assertEqual(response.data, self.pdf)
+
     def test_discovers_and_serves_pdfs_from_data_directory(self):
         shutil.copyfile(PDF, self.data / PDF.name)
         contest, = self.client.get("/api/contests").get_json()

@@ -16,7 +16,10 @@ from flask import Flask, abort, jsonify, redirect, render_template, request, sen
 from pypdf import PdfReader
 from werkzeug.security import check_password_hash
 
-from discovery import CATALOG_FILE, CATALOG_SOURCE, MIRROR_PROGRESS_FILE, PROGRESS_FILE, catalog_entries, coverage_rows, coverage_summary, read_json
+from discovery import (
+    CATALOG_FILE, CATALOG_SOURCE, MIRROR_PROGRESS_FILE, PRIVATE_DIRECTORY, PRIVATE_PROGRESS_FILE,
+    PROGRESS_FILE, catalog_entries, coverage_rows, coverage_summary, private_pdf_ids, read_json,
+)
 
 ROOT = Path(__file__).resolve().parent
 REGIONS = ("World Finals", "Super-regional", "Regional", "Subregional", "Practice", "Other")
@@ -183,11 +186,12 @@ def create_app(data_dir=None):
 
     def sync_directory():
         candidates = []
-        for path in data.rglob("*"):
-            relative = path.relative_to(data)
-            if (path.suffix.lower() == ".pdf" and not any(part.startswith(".") for part in relative.parts)
-                    and path.is_file() and path.resolve() == path):
-                candidates.append((relative.as_posix(), path))
+        for folder, directories, files in os.walk(data):
+            directories[:] = [name for name in directories if not name.startswith(".")]
+            for name in files:
+                path = Path(folder) / name
+                if not name.startswith(".") and path.suffix.lower() == ".pdf" and path.is_file() and path.resolve() == path:
+                    candidates.append((path.relative_to(data).as_posix(), path))
         with database() as db:
             known = {row[0] for row in db.execute("SELECT path FROM imported")}
         pending = []
@@ -348,7 +352,18 @@ def create_app(data_dir=None):
     def coverage_progress():
         scan = read_json(data, PROGRESS_FILE, {"state": "Not started", "events": []})
         scan["mirror"] = read_json(data, MIRROR_PROGRESS_FILE, {"state": "Not started", "events": []})
+        scan["private_backup"] = read_json(data, PRIVATE_PROGRESS_FILE, {"state": "Not started", "events": []})
         return jsonify(scan)
+
+    @app.get("/admin/private-pdfs/<contest_id>")
+    def private_pdf(contest_id):
+        if not ID_PATTERN.fullmatch(contest_id):
+            abort(404)
+        path = data / PRIVATE_DIRECTORY / f"{contest_id}.pdf"
+        if not path.is_file() or path.resolve() != path:
+            abort(404)
+        return send_file(path, mimetype="application/pdf", download_name=f"{contest_id}.pdf",
+                         as_attachment=True, max_age=0)
 
     @app.get("/admin/api/coverage")
     def coverage_data():
@@ -358,6 +373,10 @@ def create_app(data_dir=None):
             local = [dict(row) for row in db.execute("SELECT * FROM contests")
                      if (data / row["path"]).is_file()]
         rows = coverage_rows(catalog["contests"], local)
+        saved = private_pdf_ids(data)
+        for row in rows:
+            if row["id"] in saved:
+                row["private_copy"] = True
         rows.sort(key=lambda row: (-(row["year"] or 0), row["title"].casefold(), row["id"]))
         years = sorted({row["year"] for row in rows if row["year"]}, reverse=True)
         for row in rows:
@@ -365,7 +384,7 @@ def create_app(data_dir=None):
                 row["area"] = "International"
         areas = sorted({row.get("area") or "Unassigned" for row in rows})
         return jsonify(rows=rows, years=years, areas=areas, tiers=REGIONS, series=catalog["series"],
-                       summary=coverage_summary(rows))
+                       summary=coverage_summary(rows), private_count=len(saved))
 
     @app.get("/api/contests")
     def contests():

@@ -28,6 +28,12 @@
       <progress id="mirror-bar" hidden></progress>
       <ol id="mirror-log" class="progress-log" aria-label="Recent PDF mirroring events"></ol>
     </section>
+    <section class="coverage-panel" aria-labelledby="backup-title">
+      <div class="section-head"><h2 id="backup-title">Private PDF backup</h2><span id="backup-state" class="collection-total">Loading</span></div>
+      <p id="backup-summary" role="status"></p>
+      <progress id="backup-bar" hidden></progress>
+      <ol id="backup-log" class="progress-log" aria-label="Recent backup events"></ol>
+    </section>
     <section class="coverage-panel" aria-labelledby="matrix-title">
       <div class="section-head">
         <h2 id="matrix-title">PDF coverage by year and region</h2>
@@ -54,7 +60,7 @@
           <select id="coverage-year" aria-label="Edition year"></select>
           <select id="coverage-tier" aria-label="Contest tier"></select>
           <select id="coverage-area" aria-label="Super-region"></select>
-          <select id="coverage-pdf" aria-label="PDF availability"><option value="">All PDF statuses</option><option>Hosted PDF</option><option>External PDF</option><option>PDF not found</option><option>Source unavailable</option><option>Checking sources</option></select>
+          <select id="coverage-pdf" aria-label="PDF availability"><option value="">All PDF statuses</option><option>Hosted PDF</option><option>External PDF</option><option>Private copy</option><option>PDF not found</option><option>Source unavailable</option><option>Checking sources</option></select>
         </div>
       </div>
       <label class="coverage-gaps"><input id="coverage-gaps" type="checkbox"> Include years with no recorded edition for an active series</label>

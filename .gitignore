@@ -7,3 +7,4 @@ data/.uploads/
 
 /data/.contest-*.json*
 /data/mirrors/
+/data/.private-pdfs/

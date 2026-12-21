@@ -59,6 +59,20 @@ function updateMirror(mirror = {}) {
   renderLog("mirror-log", mirror.events);
 }
 
+function updateBackup(backup = {}) {
+  $("backup-state").textContent = backup.state || "Not started";
+  $("backup-summary").textContent = backup.total
+    ? `${backup.processed} of ${backup.total} editions checked · ${backup.saved} saved · ${backup.existing} already backed up · ${backup.unavailable} unavailable`
+    : "Backup events will appear here when a run starts.";
+  const progress = $("backup-bar");
+  progress.hidden = !backup.total;
+  if (backup.total) {
+    progress.max = backup.total;
+    progress.value = backup.processed;
+  }
+  renderLog("backup-log", backup.events);
+}
+
 function renderLog(id, records) {
   const events = (records || []).slice().reverse().map((event) => {
     const row = tag("li");
@@ -88,7 +102,7 @@ function render() {
     (!year || String(row.year || "") === year) &&
     (!tier || row.region === tier) &&
     (!area || regionName(row) === area) &&
-    (!status || row.pdf_status === status) &&
+    (!status || (status === "Private copy" ? row.private_copy : row.pdf_status === status)) &&
     (!query || [row.title, row.id, row.area].some((value) => (value || "").toLowerCase().includes(query)))
   );
   if (year && !status && $("coverage-gaps").checked) {
@@ -102,7 +116,7 @@ function render() {
   }
   $("coverage-total").textContent = `${coverage.rows.length.toLocaleString()} editions`;
   const summary = coverage.summary.pdf;
-  $("table-summary").textContent = `${rows.length} shown · ${summary["Hosted PDF"] || 0} hosted · ${summary["External PDF"] || 0} external · ${summary["PDF not found"] || 0} without a known PDF · ${summary["Source unavailable"] || 0} with unavailable sources`;
+  $("table-summary").textContent = `${rows.length} shown · ${coverage.private_count || 0} private copies · ${summary["Hosted PDF"] || 0} hosted · ${summary["External PDF"] || 0} external · ${summary["PDF not found"] || 0} without a known PDF · ${summary["Source unavailable"] || 0} with unavailable sources`;
   const table = $("coverage-rows");
   if (!rows.length) {
     const empty = tag("td", "No contests match these filters.");
@@ -120,6 +134,7 @@ function render() {
     const pdf = tag("td");
     const url = item.local_id ? `/api/contests/${encodeURIComponent(item.local_id)}/pdf` : item.pdf_url;
     pdf.append(url ? link(item.pdf_status, url) : tag("span", item.pdf_status));
+    if (item.private_copy) pdf.append(tag("br"), link("Download private copy", `/admin/private-pdfs/${encodeURIComponent(item.id)}`));
     if (!url && item.problem_source) pdf.append(tag("br"), link("Other problem source", item.problem_source));
     const existence = tag("td", item.existence);
     if (item.unconfirmed_details?.length) existence.append(tag("small", "Unconfirmed: " + item.unconfirmed_details.join(", ")));
@@ -148,7 +163,7 @@ function renderMatrix() {
     const key = row.year + "/" + regionName(row);
     const counts = countsByYear.get(key) || {expected: 0, found: 0, pending: 0};
     counts.expected++;
-    if (row.pdf_status === "Hosted PDF" || row.pdf_status === "External PDF") counts.found++;
+    if (row.private_copy || row.pdf_status === "Hosted PDF" || row.pdf_status === "External PDF") counts.found++;
     if (row.pdf_status === "Checking sources") counts.pending++;
     countsByYear.set(key, counts);
   }
@@ -201,10 +216,11 @@ async function refresh() {
   refreshing = true;
   try {
     const progress = await request("coverage/progress");
-    const signature = [progress.updated_at, progress.state, progress.processed, progress.mirror?.updated_at].join("/");
+    const signature = [progress.updated_at, progress.state, progress.processed, progress.mirror?.updated_at, progress.private_backup?.updated_at].join("/");
     if (!loaded || signature !== progressSignature) {
       updateProgress(progress);
       updateMirror(progress.mirror);
+      updateBackup(progress.private_backup);
       coverage = await request("coverage");
       const year = $("coverage-year");
       if (coverage.years.length) {
