@@ -50,7 +50,10 @@ class ArchiveTests(unittest.TestCase):
         public = self.client.get("/")
         response = self.client.get("/admin/")
         self.assertEqual(response.location, "/admin/login")
+        self.assertEqual(public.location, "/admin/login?next=home")
+        self.assertEqual(self.client.get("/api/contests").status_code, 401)
         admin = self.sign_in()
+        public = self.client.get("/")
         self.assertEqual(public.status_code, 200)
         self.assertEqual(admin.status_code, 200)
         self.assertNotIn(b'data-upload=', public.data)
@@ -59,7 +62,7 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/contests").get_json(), [])
 
     def test_writes_use_admin_routes(self):
-        self.assertEqual(self.client.post("/api/contests").status_code, 405)
+        self.assertEqual(self.client.post("/api/contests").status_code, 401)
         self.assertEqual(self.client.post("/admin/api/contests").status_code, 401)
         self.sign_in()
         self.assertEqual(self.client.post("/admin/api/contests").status_code, 403)
@@ -110,12 +113,12 @@ class ArchiveTests(unittest.TestCase):
         folder = self.data / "open"
         folder.mkdir()
         shutil.copyfile(PDF, folder / "nwerc-2025.pdf")
+        self.sign_in()
         public = {row["id"]: row for row in self.client.get("/api/contests").json}
         self.assertEqual(set(public), {"nwerc-2025", "euc-2025"})
         self.assertNotIn("pdf_url", public["nwerc-2025"])
         self.assertEqual(public["euc-2025"]["region"], "Super-regional")
         self.assertEqual(self.client.get("/api/contests/euc-2025").json["pdf_url"], "https://example.org/euc.pdf")
-        self.sign_in()
         coverage_data = self.client.get("/admin/api/coverage").json
         self.assertEqual(coverage_data["years"], [2025, 2005])
         self.assertIn("Europe", coverage_data["areas"])
@@ -144,10 +147,12 @@ class ArchiveTests(unittest.TestCase):
                                  "region": "Regional", "existence": "Documented", "pdf_status": "PDF not found"}],
                    "series": []}
         (self.data / ".contest-catalogue.json").write_text(json.dumps(fixture), encoding="utf-8")
-        self.assertEqual(self.client.get("/api/contests").json, [])
-        self.assertEqual(self.client.get("/api/contests/private-2025/pdf").status_code, 404)
+        self.assertEqual(self.client.get("/api/contests").status_code, 401)
+        self.assertEqual(self.client.get("/api/contests/private-2025/pdf").status_code, 401)
         self.assertEqual(self.client.get("/admin/private-pdfs/private-2025").status_code, 303)
         self.sign_in()
+        entry, = self.client.get("/api/contests").json
+        self.assertEqual(entry["statement_url"], "/admin/private-pdfs/private-2025")
         result = self.client.get("/admin/api/coverage").json
         self.assertEqual(result["private_count"], 1)
         self.assertTrue(result["rows"][0]["private_copy"])
@@ -158,6 +163,7 @@ class ArchiveTests(unittest.TestCase):
 
     def test_discovers_and_serves_pdfs_from_data_directory(self):
         shutil.copyfile(PDF, self.data / PDF.name)
+        self.sign_in()
         contest, = self.client.get("/api/contests").get_json()
         self.assertEqual(contest["title"], "2025 ICPC World Finals")
         with self.client.get(f"/api/contests/{contest['id']}/pdf?download=1") as response:
@@ -168,6 +174,7 @@ class ArchiveTests(unittest.TestCase):
         folder = self.data / "open"
         folder.mkdir()
         shutil.copyfile(PDF, folder / "nwerc-2025.pdf")
+        self.sign_in()
         contest, = self.client.get("/api/contests").get_json()
         self.assertEqual(contest["id"], "nwerc-2025")
         self.assertIn("Northwestern Europe", contest["title"])
@@ -199,7 +206,9 @@ class ArchiveTests(unittest.TestCase):
         response = self.client.delete("/admin/api/contests/updated-id", headers=self.write_headers)
         self.assertEqual(response.status_code, 204)
 
-        remaining, = self.make_client().get("/api/contests").get_json()
+        self.client = self.make_client()
+        self.sign_in()
+        remaining, = self.client.get("/api/contests").get_json()
         self.assertEqual(remaining["id"], second["id"])
 
     def test_bulk_import_rolls_back_on_duplicate_id(self):

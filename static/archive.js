@@ -40,8 +40,12 @@ function link(label, className, href) {
   return item;
 }
 
+function hasStatement(contest) {
+  return contest.filename || contest.statement_url || contest.pdf_url;
+}
+
 function pdfURL(contest) {
-  return contest.pdf_url || "/api/contests/" + encodeURIComponent(contest.id) + "/pdf";
+  return contest.statement_url || contest.pdf_url || "/api/contests/" + encodeURIComponent(contest.id) + "/pdf";
 }
 
 function pdfLink(contest, className) {
@@ -58,7 +62,7 @@ async function api(path, options = {}) {
   };
   const prefix = options.method ? "/admin/api/" : "/api/";
   const response = await fetch(prefix + path, options);
-  if (response.status === 401 && options.method) location.assign("/admin/login");
+  if (response.status === 401) location.assign("/admin/login");
   if (!response.ok) {
     const failure = await response.json().catch(() => ({}));
     throw new Error(failure.error || "The request failed. Please try again.");
@@ -74,7 +78,7 @@ function notify(message) {
   toastTimer = setTimeout(() => { toast.hidden = true; }, 4500);
 }
 
-function adminRow(contest) {
+function contestRow(contest) {
   const row = element("tr", "admin-contest-row");
   const yearCell = element("td", "admin-year", contest.year || "—");
   const titleCell = element("td", "admin-title-cell");
@@ -86,34 +90,19 @@ function adminRow(contest) {
   typeCell.append(type);
   if (contest.area) typeCell.append(element("small", "admin-area", contest.area));
   const pdfCell = element("td");
-  pdfCell.append(pdfLink(contest, "pdf-link"));
-  if (contest.pdf_url) pdfCell.append(element("small", "", "External PDF"));
-  const actionsCell = element("td", "admin-actions");
-  actionsCell.append(contestMenu(contest));
-  row.append(yearCell, titleCell, typeCell, pdfCell, actionsCell);
-  return row;
-}
-
-function publicRow(contest) {
-  const row = element("tr", "admin-contest-row");
-  const yearCell = element("td", "admin-year", contest.year || "—");
-  const titleCell = element("td", "admin-title-cell");
-  titleCell.append(button(contest.title, "admin-title-button", () => showDetails(contest)));
-  titleCell.append(element("small", "", contest.id));
-  const typeCell = element("td");
-  const type = element("span", "tag", contest.region);
-  type.dataset.type = contest.region;
-  typeCell.append(type);
-  if (contest.area) typeCell.append(element("small", "admin-area", contest.area));
-  const pdfCell = element("td");
-  pdfCell.append(pdfLink(contest, "pdf-link"));
-  if (contest.pdf_url) pdfCell.append(element("small", "", "External PDF"));
+  if (hasStatement(contest)) pdfCell.append(pdfLink(contest, "pdf-link"));
+  if (contest.tutorial_url) {
+    if (hasStatement(contest)) pdfCell.append(element("br"));
+    pdfCell.append(link("Download tutorial", "pdf-link", contest.tutorial_url));
+  }
   row.append(yearCell, titleCell, typeCell, pdfCell);
+  if (canManage) {
+    const cell = element("td", "admin-actions");
+    cell.append(contest.filename ? contestMenu(contest)
+      : button("Add local PDF", "button secondary", () => uploadDialog(false, contest)));
+    row.append(cell);
+  }
   return row;
-}
-
-function contestRow(contest) {
-  return canManage ? adminRow(contest) : publicRow(contest);
 }
 
 function contestMenu(contest) {
@@ -294,12 +283,13 @@ function showDetails(contest) {
   }
   body.append(list);
   if (canManage) {
-    actions.append(contest.pdf_url
+    actions.append(!contest.filename
       ? button("Add local PDF", "button secondary", () => uploadDialog(false, contest))
       : button("Edit contest", "button secondary", () => editContest(contest)));
   }
-  if (!contest.pdf_url) actions.append(link("Download PDF", "button secondary", pdfURL(contest) + "?download=1"));
-  actions.append(pdfLink(contest, "button primary"));
+  if (contest.filename) actions.append(link("Download PDF", "button secondary", pdfURL(contest) + "?download=1"));
+  if (hasStatement(contest)) actions.append(pdfLink(contest, "button primary"));
+  if (contest.tutorial_url) actions.append(link("Download tutorial", "button secondary", contest.tutorial_url));
 }
 
 async function finishMutation(version, message) {
@@ -458,5 +448,10 @@ loadContests().then(() => {
   else notify("The requested contest could not be found.");
 }).catch(() => {
   status.textContent = "The archive could not be loaded.";
-  cards.append(button("Try again", "button secondary", () => location.reload()));
+  const row = element("tr", "archive-empty");
+  const cell = element("td");
+  cell.colSpan = canManage ? 5 : 4;
+  cell.append(button("Try again", "button secondary", () => location.reload()));
+  row.append(cell);
+  contestRows.replaceChildren(row);
 });

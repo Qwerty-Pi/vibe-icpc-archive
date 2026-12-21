@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f8f7f3">
-  <title>Admin sign-in · ICPC Archive</title>
+  <title>Archive sign-in · ICPC Archive</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
@@ -15,8 +15,8 @@
   </header>
   <main class="frame">
     <section class="login-panel" aria-labelledby="login-title">
-      <h1 id="login-title">Admin sign-in</h1>
-      <p>Sign in to manage contest problemsets.</p>
+      <h1 id="login-title">Archive sign-in</h1>
+      <p>Sign in to access contest problemsets.</p>
       {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
       {% if token %}
       <form class="login-form" method="post" action="{{ action }}">
@@ -26,7 +26,6 @@
         <button class="button primary" type="submit">Sign in</button>
       </form>
       {% endif %}
-      <a class="pdf-link" href="/">← Back to the archive</a>
     </section>
   </main>
 </body>

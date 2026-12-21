@@ -17,7 +17,7 @@ from pypdf import PdfReader
 from werkzeug.security import check_password_hash
 
 from discovery import (
-    CATALOG_FILE, CATALOG_SOURCE, MIRROR_PROGRESS_FILE, PRIVATE_DIRECTORY, PRIVATE_PROGRESS_FILE,
+    CATALOG_FILE, CATALOG_SOURCE, MIRROR_PROGRESS_FILE, OPEN_ALIASES, PRIVATE_DIRECTORY, PRIVATE_PROGRESS_FILE,
     PRIVATE_TUTORIAL_DIRECTORY, PROGRESS_FILE, catalog_entries, coverage_rows, coverage_summary,
     private_pdf_ids, private_tutorial_ids, read_json,
 )
@@ -148,8 +148,8 @@ def create_app(data_dir=None):
         SECRET_KEY=os.environ.get("ICPC_SECRET_KEY"),
         ADMIN_USERNAME=os.environ.get("ICPC_ADMIN_USERNAME", "archive"),
         ADMIN_PASSWORD_HASH=os.environ.get("ICPC_ADMIN_PASSWORD_HASH"),
-        SESSION_COOKIE_NAME="icpc_admin",
-        SESSION_COOKIE_PATH="/admin/",
+        SESSION_COOKIE_NAME="icpc_session",
+        SESSION_COOKIE_PATH="/",
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
         SESSION_COOKIE_SECURE=os.environ.get("ICPC_SECURE_COOKIES") == "1",
@@ -271,13 +271,13 @@ def create_app(data_dir=None):
 
     @app.before_request
     def protect_admin():
-        if not request.path.startswith("/admin/") or request.endpoint == "admin_login":
+        if request.endpoint in {"admin_login", "static"}:
             return
         is_api = request.path.startswith("/admin/api/")
         if not admin_signed_in():
-            if is_api:
-                return jsonify(error="Sign in to manage the archive."), 401
-            destination = "coverage" if request.endpoint == "coverage" else None
+            if is_api or request.path.startswith("/api/"):
+                return jsonify(error="Sign in to access the archive."), 401
+            destination = request.endpoint if request.endpoint in {"coverage", "home"} else None
             return redirect(url_for("admin_login", next=destination), code=303)
         if is_api and request.method in {"POST", "PATCH", "DELETE"}:
             if request.headers.get("X-Archive-Request") != "1":
@@ -287,7 +287,7 @@ def create_app(data_dir=None):
 
     @app.after_request
     def prevent_admin_caching(response):
-        if request.path.startswith("/admin/"):
+        if request.endpoint != "static":
             response.cache_control.no_store = True
         return response
 
@@ -296,10 +296,12 @@ def create_app(data_dir=None):
         password_hash = app.config["ADMIN_PASSWORD_HASH"]
         if not app.secret_key or not password_hash:
             return render_template("login.html", error="Administrator sign-in has not been configured."), 503
-        destination = "coverage" if request.args.get("next") == "coverage" else "admin"
+        destination = request.args.get("next")
+        if destination not in {"home", "coverage"}:
+            destination = "admin"
         if admin_signed_in():
             return redirect(url_for(destination), code=303)
-        login_url = url_for("admin_login", next="coverage" if destination == "coverage" else None)
+        login_url = url_for("admin_login", next=destination if destination != "admin" else None)
         if request.method == "POST":
             request.max_content_length = 8192
             if not valid_csrf(request.form.get("csrf")):
@@ -400,25 +402,45 @@ def create_app(data_dir=None):
         return jsonify(rows=rows, years=years, areas=areas, tiers=REGIONS, series=catalog["series"],
                        summary=coverage_summary(rows), private_count=len(saved), tutorial_count=len(tutorials))
 
-    @app.get("/api/contests")
-    def contests():
+    def archive_entries():
         sync_directory()
         catalog = read_json(data, CATALOG_FILE, {"contests": []})
         with database() as db:
             local = [public(row) for row in db.execute("SELECT * FROM contests")
                      if (data / row["path"]).is_file()]
-        return jsonify(catalog_entries(catalog["contests"], local))
+        statements = private_pdf_ids(data)
+        tutorials = private_tutorial_ids(data)
+        editions = catalog["contests"]
+        entries = {row["id"]: row for row in catalog_entries(editions, local)}
+        for row in editions:
+            contest_id = row["id"]
+            if contest_id in statements or contest_id in tutorials:
+                alias = OPEN_ALIASES.get(contest_id)
+                if alias in entries:
+                    if contest_id in tutorials:
+                        entries[alias]["tutorial_url"] = url_for("private_tutorial", contest_id=contest_id)
+                    continue
+                if contest_id in entries:
+                    continue
+                entries[contest_id] = {
+                    key: row.get(key) for key in ("id", "title", "year", "region", "area", "source", "pdf_url")
+                }
+        for contest_id, entry in entries.items():
+            if contest_id in statements and ("filename" not in entry or entry.get("pdf_url")):
+                entry["statement_url"] = url_for("private_pdf", contest_id=contest_id)
+            if contest_id in tutorials:
+                entry["tutorial_url"] = url_for("private_tutorial", contest_id=contest_id)
+        return list(entries.values())
+
+    @app.get("/api/contests")
+    def contests():
+        return jsonify(archive_entries())
 
     @app.get("/api/contests/<contest_id>")
     def contest(contest_id):
-        with database() as db:
-            row = db.execute("SELECT * FROM contests WHERE id = ?", (contest_id,)).fetchone()
-            if row and (data / row["path"]).is_file():
-                return jsonify(public(row))
-        catalog = read_json(data, CATALOG_FILE, {"contests": []})
-        linked = catalog_entries([entry for entry in catalog["contests"] if entry["id"] == contest_id], [])
-        if linked:
-            return jsonify(linked[0])
+        for entry in archive_entries():
+            if entry["id"] == contest_id:
+                return jsonify(entry)
         abort(404)
 
     @app.get("/api/contests/<contest_id>/pdf")
