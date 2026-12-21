@@ -122,6 +122,9 @@ def edition_id(url, year, title):
     edition = re.sub(r"\.(?:html|pdf)$", "", parts[edition_index], flags=re.I)
     wording = YEAR.sub("", edition).lower()
     descriptors = f"{wording} {title.lower()}"
+    edition_part = re.search(r"[-_ ](iv|iii|ii|i)$", wording)
+    if edition_part:
+        wording = wording[:edition_part.start()]
     division = re.search(r"\bdiv(?:ision)?[ ._-]*(\d+)\b", descriptors)
     wording = re.sub(r"\bdiv(?:ision)?[ ._-]*\d+\b", "", wording)
     wording = re.sub(r"\b(?:the|acm|icpc|programming|regional|contest)\b", "", wording)
@@ -148,6 +151,8 @@ def edition_id(url, year, title):
             modifiers.append(label)
     if division:
         modifiers.append(f"div-{division[1]}")
+    if edition_part:
+        modifiers.append(edition_part[1])
     suffix = "-" + "-".join([*modifiers, str(year)])
     result = location[:80 - len(suffix)].rstrip("-") + suffix
     return result if VALID_ID.fullmatch(result) else None
