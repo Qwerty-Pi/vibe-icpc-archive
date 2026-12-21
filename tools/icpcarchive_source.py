@@ -14,6 +14,16 @@ TOKEN = re.compile(r"[a-z0-9]+")
 SKIP = re.compile(r"(?:solution|editorial|testdata|test-data|input|output|statement[-_ ]?sample)", re.I)
 
 
+def statement_link(url, label):
+    name = unquote(urlsplit(url).path).rsplit("/", 1)[-1]
+    hint = name + " " + label
+    if not name.lower().endswith(".pdf") or SKIP.search(hint):
+        return False
+    if re.search(r"tutorial|analysis|notice|rules|scoreboard|ranking|certificate", hint, re.I):
+        return False
+    return bool(re.search(r"problem[ _-]*set|(?:^|[ _/-])(?:problems|statements)(?:[ _.()-]|$)", hint, re.I))
+
+
 class Links(HTMLParser):
     def __init__(self):
         super().__init__()
@@ -117,11 +127,15 @@ def discover(contests, log=lambda _message: None, missing=None):
             continue
         links = []
         path = unquote(urlsplit(url).path)
-        if path.lower().endswith(".pdf") and not SKIP.search(path + " " + label):
+        if statement_link(url, label) if missing is not None else (path.lower().endswith(".pdf") and not SKIP.search(path + " " + label)):
             links.append(url)
         elif not path.lower().endswith(".pdf"):
             for href, anchor in page(url):
                 pdf_path = unquote(urlsplit(href).path)
+                if missing is not None:
+                    if statement_link(href, anchor):
+                        links.append(href)
+                    continue
                 if (urlsplit(href).netloc == urlsplit(BASE).netloc
                         and pdf_path.lower().endswith(".pdf") and not SKIP.search(pdf_path + " " + anchor)):
                     links.append(href)
