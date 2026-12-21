@@ -61,6 +61,18 @@ input::placeholder{color:#756f66}
 select{padding-right:28px}
 .archive-status{color:var(--muted);margin:16px 0 11px;font-size:12px}
 .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}
+.admin-list-wrap{margin-top:12px;border:1px solid var(--line);border-radius:9px;background:var(--paper)}
+.admin-table{min-width:760px}
+.admin-table th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.admin-table tbody tr:hover{background:#fbf8f2}
+.admin-year{font:700 12px var(--mono);white-space:nowrap}
+.admin-title-cell{min-width:230px}
+.admin-title-button{display:block;padding:0;border:0;background:transparent;text-align:left;font-weight:750}
+.admin-title-button:hover{color:var(--red-dark)}
+.admin-table small{display:block;margin-top:3px;color:var(--muted);font:11px var(--mono);overflow-wrap:anywhere}
+.admin-table .admin-area{font-family:Inter,system-ui,sans-serif;font-size:11px}
+.admin-actions{width:64px}
+.admin-empty td{padding:22px;text-align:center;color:var(--muted)}
 .card{min-width:0;display:flex;flex-direction:column;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:16px 17px 0;transition:border-color .16s}
 .card:hover{border-color:#cfc5b8}
 .card-top,.card-bottom,.card-tags{display:flex;align-items:center;gap:8px}

@@ -55,7 +55,16 @@
         </div>
       </div>
       <p id="archive-status" class="archive-status" role="status">Loading problemsets…</p>
+      {% if can_manage %}
+      <div class="coverage-table-wrap admin-list-wrap">
+        <table class="coverage-table admin-table">
+          <thead><tr><th scope="col">Year</th><th scope="col">Contest</th><th scope="col">Type</th><th scope="col">Problemset</th><th scope="col">Actions</th></tr></thead>
+          <tbody id="admin-contests"></tbody>
+        </table>
+      </div>
+      {% else %}
       <div id="cards" class="cards"></div>
+      {% endif %}
       <nav id="catalog-pages" class="catalog-pages" aria-label="Problemset pages" hidden></nav>
       <noscript>Enable JavaScript to browse and manage this archive.</noscript>
     </section>

@@ -2,6 +2,7 @@
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const cards = $("#cards");
+const adminContests = $("#admin-contests");
 const modal = $("#modal");
 const form = $("#modal-form");
 const body = $("#modal-body");
@@ -102,6 +103,26 @@ function card(contest) {
   return article;
 }
 
+function adminRow(contest) {
+  const row = element("tr", "admin-contest-row");
+  const yearCell = element("td", "admin-year", contest.year || "—");
+  const titleCell = element("td", "admin-title-cell");
+  const title = button(contest.title, "admin-title-button", () => showDetails(contest));
+  titleCell.append(title, element("small", "", contest.id));
+  const typeCell = element("td");
+  const type = element("span", "tag", contest.region);
+  type.dataset.type = contest.region;
+  typeCell.append(type);
+  if (contest.area) typeCell.append(element("small", "admin-area", contest.area));
+  const pdfCell = element("td");
+  pdfCell.append(pdfLink(contest, "pdf-link"));
+  if (contest.pdf_url) pdfCell.append(element("small", "", "External PDF"));
+  const actionsCell = element("td", "admin-actions");
+  actionsCell.append(contestMenu(contest));
+  row.append(yearCell, titleCell, typeCell, pdfCell, actionsCell);
+  return row;
+}
+
 function contestMenu(contest) {
   const tools = element("details", "card-tools");
   const summary = element("summary", "icon-button", "⋯");
@@ -145,7 +166,9 @@ function render() {
   status.textContent = matches.length
     ? `Showing ${start + 1}–${Math.min(start + pageSize, matches.length)} of ${matches.length} problemsets`
     : "No problemsets to show";
-  cards.replaceChildren(...matches.slice(start, start + pageSize).map(card));
+  const visible = matches.slice(start, start + pageSize);
+  if (canManage) adminContests.replaceChildren(...visible.map(adminRow));
+  else cards.replaceChildren(...visible.map(card));
   const pages = $("#catalog-pages");
   pages.hidden = totalPages <= 1;
   pages.replaceChildren();
@@ -163,6 +186,14 @@ function render() {
     pages.append(previous, element("span", "", `Page ${page} of ${totalPages}`), next);
   }
   if (matches.length) return;
+  if (canManage) {
+    const row = element("tr", "admin-empty");
+    const cell = element("td", "", "No matching problemsets.");
+    cell.colSpan = 5;
+    row.append(cell);
+    adminContests.replaceChildren(row);
+    return;
+  }
   const empty = element("div", "empty");
   empty.append(element("h3", "", contests.length ? "No matching problemsets" : "The archive is empty"));
   if (contests.length) {
