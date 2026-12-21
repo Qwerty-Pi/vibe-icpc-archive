@@ -121,9 +121,9 @@ def edition_id(url, year, title):
         return None
     edition = re.sub(r"\.(?:html|pdf)$", "", parts[edition_index], flags=re.I)
     wording = YEAR.sub("", edition).lower()
-    division = re.search(r"\bdiv(?:ision)?[ ._-]*(\d+)\b", wording)
-    if division:
-        wording = wording[:division.start()] + wording[division.end():]
+    descriptors = f"{wording} {title.lower()}"
+    division = re.search(r"\bdiv(?:ision)?[ ._-]*(\d+)\b", descriptors)
+    wording = re.sub(r"\bdiv(?:ision)?[ ._-]*\d+\b", "", wording)
     wording = re.sub(r"\b(?:the|acm|icpc|programming|regional|contest)\b", "", wording)
     location = location_slug(wording)
     if edition_index:
@@ -137,7 +137,18 @@ def edition_id(url, year, title):
             location = series
     if not location:
         return None
-    suffix = f"-div-{division[1]}-{year}" if division else f"-{year}"
+    modifiers = []
+    for pattern, label in (
+        (r"\bon[ -]?line\b", "online"),
+        (r"\bon[ -]?site\b", "onsite"),
+        (r"\b(?:prelim(?:inary|inaries)?|qualification|qualifier)\b", "qualifier"),
+        (r"\binvitational\b", "invitational"),
+    ):
+        if re.search(pattern, descriptors) and f"-{label}-" not in f"-{location}-":
+            modifiers.append(label)
+    if division:
+        modifiers.append(f"div-{division[1]}")
+    suffix = "-" + "-".join([*modifiers, str(year)])
     result = location[:80 - len(suffix)].rstrip("-") + suffix
     return result if VALID_ID.fullmatch(result) else None
 
