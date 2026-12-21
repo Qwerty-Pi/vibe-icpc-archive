@@ -220,6 +220,32 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(coverage["id"], "new-2025")
         self.assertTrue(coverage["private_copy"])
 
+    def test_ec_duplicate_booklet_attaches_to_canonical_online_edition(self):
+        primary = {"id": "asia-east-online-1-2026", "title": "2026 ICPC Asia EC Regionals Online Contest (I)",
+                   "year": 2026, "region": "subregional", "existence": "Documented", "pdf_status": "PDF not found"}
+        duplicate = dict(primary, id="asia-east-continent-online-contest-2026", region="regional",
+                         title="The 2026 ICPC Asia East Continent Online Contest (I)")
+        (self.data / ".contest-catalogue.json").write_text(
+            json.dumps({"contests": [primary], "series": []}), encoding="utf-8"
+        )
+        (self.data / ".icpcarchives-editions.json").write_text(
+            json.dumps({duplicate["id"]: duplicate}), encoding="utf-8"
+        )
+        statements = self.data / ".private-pdfs"
+        statements.mkdir()
+        shutil.copyfile(PDF, statements / f'{duplicate["id"]}.pdf')
+        self.sign_in()
+        record, = self.client.get("/api/contests").json
+        self.assertEqual(record["id"], primary["id"])
+        self.assertEqual(record["region"], "subregional")
+        self.assertIn(duplicate["id"], record["statement_url"])
+        response = self.client.patch("/admin/api/contests/" + primary["id"], headers=self.write_headers,
+                                     data={**primary, "id": "aec-online-i-2026"})
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue((statements / "aec-online-i-2026.pdf").is_file())
+        record, = self.client.get("/api/contests").json
+        self.assertEqual(record["id"], "aec-online-i-2026")
+
     def test_discovers_and_serves_pdfs_from_data_directory(self):
         shutil.copyfile(PDF, self.data / PDF.name)
         self.sign_in()

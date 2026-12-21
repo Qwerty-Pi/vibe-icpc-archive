@@ -1,6 +1,7 @@
 """Read the latest discovery files without running a network crawl in web requests."""
 
 import json
+import re
 from collections import Counter
 from pathlib import Path
 
@@ -62,6 +63,16 @@ def official_title_evidence(data):
     return {**verified, **curated}
 
 
+
+def ec_online_key(title, year):
+    """ICPC Archives and the primary catalog spell these editions differently."""
+    match = re.search(r"\bAsia (?:East Continent|EC Regionals) Online Contest \((I|II)\)$", title, re.I)
+    if match and year:
+        part = 1 if match[1].upper() == "I" else 2
+        return f"asia-east-online-{part}-{year}"
+    return None
+
+
 def read_json(data, name, default):
     try:
         result = json.loads((data / name).read_text(encoding="utf-8"))
@@ -75,7 +86,14 @@ def read_json(data, name, default):
     contests = result["contests"]
     existing = {row["id"]: row for row in contests}
     for key, row in extra.items():
-        if key in existing:
+        canonical = ec_online_key(row["title"], row.get("year"))
+        if canonical in existing and canonical != key:
+            primary = existing[canonical]
+            primary.setdefault("document_aliases", []).append(key)
+            primary["region"] = "subregional"
+            if row.get("pdf_url") and not primary.get("pdf_url"):
+                primary.update(pdf_url=row["pdf_url"], pdf_status=row["pdf_status"])
+        elif key in existing:
             existing[key].update({field: row[field] for field in ("source", "pdf_status", "problem_pdf_sources", "official_title")
                                   if field in row})
         else:

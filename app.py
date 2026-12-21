@@ -423,6 +423,9 @@ def create_app(data_dir=None):
         if override := overrides.get(entry["id"]) or overrides.get(entry.get("local_id")):
             entry.update({field: override[field] for field in ("title", "year", "region", "area")})
 
+    def saved_document_id(current_id, source_id, aliases, available):
+        return next((key for key in (current_id, source_id, *aliases) if key in available), None)
+
     @app.get("/admin/api/coverage")
     def coverage_data():
         sync_directory()
@@ -432,16 +435,19 @@ def create_app(data_dir=None):
                      if (data / row["path"]).is_file() and not is_tutorial_path(data / row["path"])]
             overrides = metadata_overrides(db)
             renames = contest_renames(db)
-        rows = coverage_rows(catalog["contests"], local)
+        hidden_ids = {alias for row in catalog["contests"] for alias in row.get("document_aliases", ())}
+        rows = coverage_rows(catalog["contests"], [row for row in local if row["id"] not in hidden_ids])
         saved = statement_pdf_ids(data)
         tutorials = tutorial_pdf_ids(data)
         for row in rows:
             apply_metadata(row, overrides)
-            row["id"] = renames.get(row["id"], renames.get(row.get("local_id"), row["id"]))
-            if row["id"] in saved:
-                row["private_copy"] = True
-            if row["id"] in tutorials:
-                row["tutorial_pdf"] = True
+            source_id = row["id"]
+            row["id"] = renames.get(source_id, renames.get(row.get("local_id"), source_id))
+            aliases = row.get("document_aliases", ())
+            if key := saved_document_id(row["id"], source_id, aliases, saved):
+                row.update(private_copy=True, statement_id=key)
+            if key := saved_document_id(row["id"], source_id, aliases, tutorials):
+                row.update(tutorial_pdf=True, tutorial_id=key)
         rows.sort(key=lambda row: (-(row["year"] or 0), row["title"].casefold(), row["id"]))
         years = sorted({row["year"] for row in rows if row["year"]}, reverse=True)
         for row in rows:
@@ -464,11 +470,17 @@ def create_app(data_dir=None):
         editions = catalog["contests"]
         entries = {row["id"]: row for row in catalog_entries(editions, local)}
         catalog_ids = {row["id"] for row in editions}
+        document_aliases = {row["id"]: row.get("document_aliases", ()) for row in editions}
+        hidden_ids = {alias for aliases in document_aliases.values() for alias in aliases}
+        for key in hidden_ids:
+            entries.pop(key, None)
         managed_ids = catalog_ids | {alias for key, alias in OPEN_ALIASES.items() if key in catalog_ids}
         for row in editions:
             contest_id = row["id"]
             display_id = renames.get(contest_id, contest_id)
-            if include_all or display_id in statements or display_id in tutorials:
+            aliases = document_aliases[contest_id]
+            if (include_all or saved_document_id(display_id, contest_id, aliases, statements)
+                    or saved_document_id(display_id, contest_id, aliases, tutorials)):
                 alias = OPEN_ALIASES.get(contest_id)
                 if alias in entries:
                     alias_id = renames.get(alias, display_id)
@@ -493,14 +505,17 @@ def create_app(data_dir=None):
                 entry["source_pdf_url"] = entry["pdf_url"]
             elif entry.get("attribution"):
                 entry["source_pdf_url"] = entry["attribution"]["url"]
-            if display_id in statements:
-                entry["statement_url"] = url_for("statement_pdf", contest_id=display_id)
-            if display_id in tutorials:
-                if display_id not in statements and not entry.get("filename") and any(
-                    saved_files(data, TUTORIAL_DIRECTORIES, f"{display_id}.reclassified")
+            aliases = document_aliases.get(contest_id, ())
+            statement_id = saved_document_id(display_id, contest_id, aliases, statements)
+            tutorial_id = saved_document_id(display_id, contest_id, aliases, tutorials)
+            if statement_id:
+                entry["statement_url"] = url_for("statement_pdf", contest_id=statement_id)
+            if tutorial_id:
+                if not statement_id and not entry.get("filename") and any(
+                    saved_files(data, TUTORIAL_DIRECTORIES, f"{tutorial_id}.reclassified")
                 ):
                     entry.pop("pdf_url", None)
-                entry["tutorial_url"] = url_for("tutorial_pdf", contest_id=display_id)
+                entry["tutorial_url"] = url_for("tutorial_pdf", contest_id=tutorial_id)
             if overrides.get(contest_id, {}).get("prefer_upload") and entry.get("filename"):
                 entry.pop("statement_url", None)
             apply_metadata(entry, overrides)
@@ -626,6 +641,17 @@ def create_app(data_dir=None):
                         for extension in (".pdf", ".reclassified"):
                             candidates.update(saved_files(data, STATEMENT_DIRECTORIES + TUTORIAL_DIRECTORIES,
                                                           old_id + extension))
+                    if catalog_row:
+                        for directories in (STATEMENT_DIRECTORIES, TUTORIAL_DIRECTORIES):
+                            if any(path.parent in {data / folder for folder in directories} and path.suffix == ".pdf"
+                                   for path in candidates):
+                                continue
+                            for alias in catalog_row.get("document_aliases", ()):
+                                matches = list(saved_files(data, directories, f"{alias}.pdf"))
+                                if matches:
+                                    candidates.add(matches[0])
+                                    candidates.update(saved_files(data, directories, f"{alias}.reclassified"))
+                                    break
                     if current is not None and not new_pdf:
                         path = data / current["path"]
                         if path.is_file() and path.resolve() == path:
