@@ -8,6 +8,7 @@ PROGRESS_FILE = ".contest-discovery-progress.json"
 MIRROR_PROGRESS_FILE = ".contest-mirror-progress.json"
 PRIVATE_PROGRESS_FILE = ".contest-private-progress.json"
 PRIVATE_DIRECTORY = ".private-pdfs"
+PRIVATE_TUTORIAL_DIRECTORY = ".private-tutorials"
 CATALOG_SOURCE = "https://icpc-contest-archive.github.io/contests/"
 TIERS = {
     "world-finals": "World Finals",
@@ -70,4 +71,9 @@ def catalog_entries(discovered, local):
 
 def private_pdf_ids(data):
     return {path.stem for path in (data / PRIVATE_DIRECTORY).glob("*.pdf")
+            if path.is_file() and path.resolve() == path}
+
+
+def private_tutorial_ids(data):
+    return {path.stem for path in (data / PRIVATE_TUTORIAL_DIRECTORY).glob("*.pdf")
             if path.is_file() and path.resolve() == path}

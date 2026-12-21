@@ -16,7 +16,9 @@ from pypdf import PdfReader
 from import_contests import (
     CATALOG_FILE, CATALOG_SOURCE, VALID_ID, normalise, public_request, utc_now, write_json,
 )
-from discovery import OPEN_ALIASES, PRIVATE_DIRECTORY, PRIVATE_PROGRESS_FILE, read_json
+from discovery import (
+    OPEN_ALIASES, PRIVATE_DIRECTORY, PRIVATE_PROGRESS_FILE, PRIVATE_TUTORIAL_DIRECTORY, read_json,
+)
 from icpcarchive_source import discover as discover_icpcarchive
 
 MAX_BYTES = 80 * 1024 * 1024
@@ -57,14 +59,15 @@ def fetch_pdf(directory, destination, url):
                     if size == len(chunk) and not chunk[:1024].lstrip().startswith(b"%PDF-"):
                         return False
                     target.write(chunk)
-        with path.open("rb") as stream:
-            pdf = PdfReader(stream)
-            if pdf.is_encrypted or not len(pdf.pages):
-                return False
-        os.link(path, destination)
-        return True
+        kind = orientation(path)
+        if not kind:
+            return False
+        os.link(path, destination[kind])
+        return "tutorial_saved" if kind == "tutorial" else "saved"
     except FileExistsError:
-        return destination.is_file()
+        if destination["tutorial"].is_file():
+            return "tutorial_existing"
+        return "existing"
     except Exception:
         return False
     finally:
@@ -72,38 +75,77 @@ def fetch_pdf(directory, destination, url):
             path.unlink(missing_ok=True)
 
 
-def save_one(directory, contest_id, local, urls):
+def orientation(path):
+    try:
+        with path.open("rb") as stream:
+            pdf = PdfReader(stream)
+            if pdf.is_encrypted or not len(pdf.pages):
+                return None
+            first = pdf.pages[0]
+            width, height = float(first.mediabox.width), float(first.mediabox.height)
+            if int(first.get("/Rotate", 0) or 0) % 180:
+                width, height = height, width
+            return "tutorial" if width > height else "statement"
+    except Exception:
+        return None
+
+
+def reclassify_tutorials(directory, tutorial_directory):
+    moved = 0
+    for source in directory.glob("*.pdf"):
+        if orientation(source) != "tutorial":
+            continue
+        target = tutorial_directory / source.name
+        try:
+            if target.exists():
+                source.unlink()
+            else:
+                os.replace(source, target)
+            moved += 1
+        except OSError:
+            continue
+    return moved
+
+
+def save_one(directory, tutorial_directory, contest_id, local, urls):
     if not VALID_ID.fullmatch(contest_id):
         return "unavailable"
-    target = directory / f"{contest_id}.pdf"
-    if target.is_file():
-        return "existing"
+    targets = {"statement": directory / f"{contest_id}.pdf",
+               "tutorial": tutorial_directory / f"{contest_id}.pdf"}
+    for kind, target in targets.items():
+        if target.is_file():
+            return "tutorial_existing" if kind == "tutorial" else "existing"
     if local:
         try:
-            os.link(local, target)
-            return "saved"
+            kind = orientation(local)
+            if kind:
+                os.link(local, targets[kind])
+                return "tutorial_saved" if kind == "tutorial" else "saved"
         except FileExistsError:
-            return "existing"
+            return "tutorial_existing" if targets["tutorial"].is_file() else "existing"
         except OSError:
             pass
     for url in urls:
-        if fetch_pdf(directory, target, url):
-            return "saved"
+        if result := fetch_pdf(directory, targets, url):
+            return result
     return "unavailable"
 
 
-def backup(data, directory, workers, selected):
+def backup(data, directory, tutorial_directory, workers, selected):
     catalog = read_json(data, CATALOG_FILE, {"contests": []})
     if not catalog["contests"]:
         raise SystemExit("Run contest discovery before the private backup.")
     progress = {"state": "Running", "total": 0, "processed": 0, "saved": 0,
-                "existing": 0, "unavailable": 0, "events": []}
+                "tutorial_saved": 0, "existing": 0, "tutorial_existing": 0,
+                "unavailable": 0, "events": []}
 
     def report(message):
         progress["updated_at"] = utc_now()
         progress["events"] = [*progress["events"], {"at": progress["updated_at"], "message": message}][-60:]
         write_json(data / PRIVATE_PROGRESS_FILE, progress)
 
+    moved = reclassify_tutorials(directory, tutorial_directory)
+    report(f"Classified existing private PDFs by first-page dimensions; moved {moved:,} landscape tutorials.")
     report("Preparing the private backup and fetching alternate PDF addresses.")
     try:
         with public_request(CATALOG_SOURCE + "catalogue.json") as response:
@@ -139,22 +181,25 @@ def backup(data, directory, workers, selected):
 
     updated = time.monotonic()
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        pending = {pool.submit(save_one, directory, contest_id, hosted, urls): contest_id
+        pending = {pool.submit(save_one, directory, tutorial_directory, contest_id, hosted, urls): contest_id
                    for contest_id, (hosted, urls) in jobs.items()}
         while pending:
             done, _ = wait(pending, timeout=4, return_when=FIRST_COMPLETED)
             last_id = None
             for future in done:
                 last_id = pending.pop(future)
-                progress[future.result()] += 1
+                result = future.result()
+                progress[result] += 1
                 progress["processed"] += 1
             if time.monotonic() - updated >= 6:
-                report(f"{progress['processed']:,}/{len(jobs):,} checked; {progress['saved']:,} new private copies."
+                report(f"{progress['processed']:,}/{len(jobs):,} checked; {progress['saved']:,} statements and "
+                       f"{progress['tutorial_saved']:,} tutorials newly saved."
                        + (f" Last checked {last_id}." if last_id else ""))
                 updated = time.monotonic()
 
     progress["state"] = "Complete"
-    report(f"Finished. {progress['saved']:,} PDFs saved privately and {progress['existing']:,} already backed up. "
+    report(f"Finished. {progress['saved']:,} statements and {progress['tutorial_saved']:,} tutorials saved; "
+           f"{progress['existing']:,} statements and {progress['tutorial_existing']:,} tutorials already backed up. "
            f"{progress['unavailable']:,} could not be copied.")
 
 
@@ -168,13 +213,15 @@ def main():
         parser.error("--workers must be between 1 and 16")
     data = args.data_dir.resolve()
     directory = data / PRIVATE_DIRECTORY
+    tutorial_directory = data / PRIVATE_TUTORIAL_DIRECTORY
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    tutorial_directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     with (directory / ".lock").open("w") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise SystemExit("A private PDF backup is already running.")
-        backup(data, directory, args.workers, set(args.contest))
+        backup(data, directory, tutorial_directory, args.workers, set(args.contest))
 
 
 if __name__ == "__main__":

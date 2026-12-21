@@ -62,7 +62,7 @@ function updateMirror(mirror = {}) {
 function updateBackup(backup = {}) {
   $("backup-state").textContent = backup.state || "Not started";
   $("backup-summary").textContent = backup.total
-    ? `${backup.processed} of ${backup.total} editions checked · ${backup.saved} saved · ${backup.existing} already backed up · ${backup.unavailable} unavailable`
+    ? `${backup.processed} of ${backup.total} editions checked · ${backup.saved} statements saved · ${backup.tutorial_saved || 0} tutorials saved · ${backup.existing} statements already backed up · ${backup.tutorial_existing || 0} tutorials already backed up · ${backup.unavailable} unavailable`
     : "Backup events will appear here when a run starts.";
   const progress = $("backup-bar");
   progress.hidden = !backup.total;
@@ -102,7 +102,7 @@ function render() {
     (!year || String(row.year || "") === year) &&
     (!tier || row.region === tier) &&
     (!area || regionName(row) === area) &&
-    (!status || (status === "Private copy" ? row.private_copy : row.pdf_status === status)) &&
+    (!status || (status === "Private copy" ? row.private_copy : status === "Private tutorial" ? row.private_tutorial : row.pdf_status === status)) &&
     (!query || [row.title, row.id, row.area].some((value) => (value || "").toLowerCase().includes(query)))
   );
   if (year && !status && $("coverage-gaps").checked) {
@@ -116,7 +116,7 @@ function render() {
   }
   $("coverage-total").textContent = `${coverage.rows.length.toLocaleString()} editions`;
   const summary = coverage.summary.pdf;
-  $("table-summary").textContent = `${rows.length} shown · ${coverage.private_count || 0} private copies · ${summary["Hosted PDF"] || 0} hosted · ${summary["External PDF"] || 0} external · ${summary["PDF not found"] || 0} without a known PDF · ${summary["Source unavailable"] || 0} with unavailable sources`;
+  $("table-summary").textContent = `${rows.length} shown · ${coverage.private_count || 0} private statements · ${coverage.tutorial_count || 0} private tutorials · ${summary["Hosted PDF"] || 0} hosted · ${summary["External PDF"] || 0} external · ${summary["PDF not found"] || 0} without a known PDF · ${summary["Source unavailable"] || 0} with unavailable sources`;
   const table = $("coverage-rows");
   if (!rows.length) {
     const empty = tag("td", "No contests match these filters.");
@@ -135,6 +135,7 @@ function render() {
     const url = item.local_id ? `/api/contests/${encodeURIComponent(item.local_id)}/pdf` : item.pdf_url;
     pdf.append(url ? link(item.pdf_status, url) : tag("span", item.pdf_status));
     if (item.private_copy) pdf.append(tag("br"), link("Download private copy", `/admin/private-pdfs/${encodeURIComponent(item.id)}`));
+    if (item.private_tutorial) pdf.append(tag("br"), link("Download private tutorial", `/admin/private-tutorials/${encodeURIComponent(item.id)}`));
     if (!url && item.problem_source) pdf.append(tag("br"), link("Other problem source", item.problem_source));
     const existence = tag("td", item.existence);
     if (item.unconfirmed_details?.length) existence.append(tag("small", "Unconfirmed: " + item.unconfirmed_details.join(", ")));

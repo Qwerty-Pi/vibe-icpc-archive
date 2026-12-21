@@ -18,7 +18,8 @@ from werkzeug.security import check_password_hash
 
 from discovery import (
     CATALOG_FILE, CATALOG_SOURCE, MIRROR_PROGRESS_FILE, PRIVATE_DIRECTORY, PRIVATE_PROGRESS_FILE,
-    PROGRESS_FILE, catalog_entries, coverage_rows, coverage_summary, private_pdf_ids, read_json,
+    PRIVATE_TUTORIAL_DIRECTORY, PROGRESS_FILE, catalog_entries, coverage_rows, coverage_summary,
+    private_pdf_ids, private_tutorial_ids, read_json,
 )
 
 ROOT = Path(__file__).resolve().parent
@@ -365,6 +366,16 @@ def create_app(data_dir=None):
         return send_file(path, mimetype="application/pdf", download_name=f"{contest_id}.pdf",
                          as_attachment=True, max_age=0)
 
+    @app.get("/admin/private-tutorials/<contest_id>")
+    def private_tutorial(contest_id):
+        if not ID_PATTERN.fullmatch(contest_id):
+            abort(404)
+        path = data / PRIVATE_TUTORIAL_DIRECTORY / f"{contest_id}.pdf"
+        if not path.is_file() or path.resolve() != path:
+            abort(404)
+        return send_file(path, mimetype="application/pdf", download_name=f"{contest_id}-tutorial.pdf",
+                         as_attachment=True, max_age=0)
+
     @app.get("/admin/api/coverage")
     def coverage_data():
         sync_directory()
@@ -374,9 +385,12 @@ def create_app(data_dir=None):
                      if (data / row["path"]).is_file()]
         rows = coverage_rows(catalog["contests"], local)
         saved = private_pdf_ids(data)
+        tutorials = private_tutorial_ids(data)
         for row in rows:
             if row["id"] in saved:
                 row["private_copy"] = True
+            if row["id"] in tutorials:
+                row["private_tutorial"] = True
         rows.sort(key=lambda row: (-(row["year"] or 0), row["title"].casefold(), row["id"]))
         years = sorted({row["year"] for row in rows if row["year"]}, reverse=True)
         for row in rows:
@@ -384,7 +398,7 @@ def create_app(data_dir=None):
                 row["area"] = "International"
         areas = sorted({row.get("area") or "Unassigned" for row in rows})
         return jsonify(rows=rows, years=years, areas=areas, tiers=REGIONS, series=catalog["series"],
-                       summary=coverage_summary(rows), private_count=len(saved))
+                       summary=coverage_summary(rows), private_count=len(saved), tutorial_count=len(tutorials))
 
     @app.get("/api/contests")
     def contests():
