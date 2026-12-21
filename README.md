@@ -74,3 +74,7 @@ In the repository settings, create an environment called `production` and restri
 | `DEPLOY_KNOWN_HOSTS` | Secret | VPS SSH host key entry, verified against the server |
 
 The release script updates application files in place. If a deploy fails after changing the checkout, restore a known-good commit in `/srv/icpc`, reinstall its requirements in `.venv`, and restart `icpc.service`. Keep backups of `/var/lib/icpc` separately from the application checkout.
+
+## Open contest PDFs
+
+[The open-contest manifest](data/open-contests.json) records the original URLs and CC BY-SA 4.0 attribution for selected NWERC and SWERC problemsets. Place each unmodified PDF in the active data directory under `open/<id>.pdf`. The archive uses the manifest for the contest title, ID, year, and source links. The PDF files are kept in archive storage, separate from the application checkout.

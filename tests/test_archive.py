@@ -89,6 +89,17 @@ class ArchiveTests(unittest.TestCase):
             self.assertIn("attachment", response.headers["Content-Disposition"])
             self.assertEqual(response.data, self.pdf)
 
+    def test_open_contest_uses_curated_metadata_and_attribution(self):
+        folder = self.data / "open"
+        folder.mkdir()
+        shutil.copyfile(PDF, folder / "nwerc-2025.pdf")
+        contest, = self.client.get("/api/contests").get_json()
+        self.assertEqual(contest["id"], "nwerc-2025")
+        self.assertIn("Northwestern Europe", contest["title"])
+        self.assertEqual(contest["region"], "Regional")
+        self.assertEqual(contest["attribution"]["license"], "CC BY-SA 4.0")
+        self.assertEqual(contest["attribution"]["url"], "https://2025.nwerc.eu/problem-set.pdf")
+
     def test_bulk_import_with_editable_unique_ids_and_persistence(self):
         self.sign_in()
         response = self.client.post("/admin/api/inspect", headers=self.write_headers, data={

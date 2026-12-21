@@ -1,0 +1,92 @@
+[
+  {
+    "id": "nwerc-2025",
+    "title": "ICPC Northwestern Europe Regional Contest 2025",
+    "year": 2025,
+    "region": "Regional",
+    "url": "https://2025.nwerc.eu/problem-set.pdf",
+    "credit": "NWERC 2025 jury and problem setters",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  {
+    "id": "nwerc-2024",
+    "title": "ICPC Northwestern Europe Regional Contest 2024",
+    "year": 2024,
+    "region": "Regional",
+    "url": "https://2024.nwerc.eu/main/problem-set.pdf",
+    "credit": "NWERC 2024 jury and problem setters",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  {
+    "id": "nwerc-2023",
+    "title": "ICPC Northwestern Europe Regional Contest 2023",
+    "year": 2023,
+    "region": "Regional",
+    "url": "https://2023.nwerc.eu/main/problem-set.pdf",
+    "credit": "NWERC 2023 jury and problem setters",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  {
+    "id": "nwerc-2022",
+    "title": "ICPC Northwestern Europe Regional Contest 2022",
+    "year": 2022,
+    "region": "Regional",
+    "url": "https://2022.nwerc.eu/main/problem-set.pdf",
+    "credit": "NWERC 2022 jury and problem setters",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  {
+    "id": "swerc-2025",
+    "title": "ICPC Southwestern Europe Regional Contest 2025",
+    "year": 2025,
+    "region": "Regional",
+    "url": "https://swerc.eu/2025/statements.pdf",
+    "credit": "SWERC 2025 jury and problem setters",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  {
+    "id": "swerc-2024",
+    "title": "ICPC Southwestern Europe Regional Contest 2024",
+    "year": 2024,
+    "region": "Regional",
+    "url": "https://swerc.eu/2024/problemset/main_problemset.pdf",
+    "credit": "SWERC 2024 jury and problem setters",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  {
+    "id": "swerc-2023-2024",
+    "title": "ICPC Southwestern Europe Regional Contest 2023–2024",
+    "year": 2024,
+    "region": "Regional",
+    "url": "https://swerc.eu/2023/problemset/contest-problems.pdf",
+    "credit": "SWERC 2023–2024 jury and problem setters",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  {
+    "id": "swerc-2020-2021",
+    "title": "ICPC Southwestern Europe Regional Contest 2020–2021",
+    "year": 2021,
+    "region": "Regional",
+    "url": "https://swerc.eu/2020/theme/problems/swerc.pdf",
+    "credit": "SWERC 2020–2021 jury and problem setters",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  {
+    "id": "swerc-2019-2020",
+    "title": "ICPC Southwestern Europe Regional Contest 2019–2020",
+    "year": 2020,
+    "region": "Regional",
+    "url": "https://swerc.eu/2019/theme/problems/swerc.pdf",
+    "credit": "SWERC 2019–2020 jury and problem setters",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/"
+  }
+]

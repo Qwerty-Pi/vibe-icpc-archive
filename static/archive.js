@@ -238,6 +238,14 @@ function showDetails(contest) {
     ["Contest type", contest.region], ["PDF", contest.filename],
     ["Pages", contest.pages]
   ]) list.append(element("dt", "", name), element("dd", "", value));
+  if (contest.attribution) {
+    const {credit, url, license, license_url: licenseURL} = contest.attribution;
+    const source = element("dd");
+    source.append(link(credit, "pdf-link", url));
+    const terms = element("dd");
+    terms.append(link(license, "pdf-link", licenseURL), document.createTextNode(" · Unmodified PDF"));
+    list.append(element("dt", "", "Source"), source, element("dt", "", "License"), terms);
+  }
   body.append(list);
   if (canManage) actions.append(button("Edit contest", "button secondary", () => editContest(contest)));
   actions.append(

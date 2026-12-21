@@ -132,6 +132,8 @@ def create_app(data_dir=None):
     app = Flask(__name__)
     data = Path(data_dir or os.environ.get("ICPC_DATA_DIR") or ROOT / "data").resolve()
     data.mkdir(parents=True, exist_ok=True)
+    manifest = json.loads((ROOT / "data" / "open-contests.json").read_text(encoding="utf-8"))
+    open_contests = {f"open/{entry['id']}.pdf": entry for entry in manifest}
     uploads = data / ".uploads"
     uploads.mkdir(exist_ok=True)
     app.config.update(
@@ -185,6 +187,9 @@ def create_app(data_dir=None):
             try:
                 with path.open("rb") as stream:
                     inferred = inspect_pdf(stream, path.name)
+                source = open_contests.get(relative)
+                if source:
+                    inferred.update({key: source[key] for key in ("title", "id", "year", "region")})
             except (Invalid, OSError) as exc:
                 app.logger.warning("Skipping %s: %s", relative, exc)
                 continue
@@ -212,7 +217,11 @@ def create_app(data_dir=None):
         return row
 
     def public(row):
-        return {key: row[key] for key in row.keys() if key != "path"}
+        result = {key: row[key] for key in row.keys() if key != "path"}
+        source = open_contests.get(row["path"])
+        if source:
+            result["attribution"] = {key: source[key] for key in ("credit", "url", "license", "license_url")}
+        return result
 
     def read_upload(upload):
         content = upload.stream.read(FILE_LIMIT + 1)
