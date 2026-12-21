@@ -24,6 +24,8 @@
           <button class="button secondary" type="submit">Sign out</button>
         </form>
       </div>
+      {% else %}
+      <a class="button secondary" href="{{ url_for('admin') }}">Admin</a>
       {% endif %}
     </div>
   </header>

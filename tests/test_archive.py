@@ -54,6 +54,7 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(public.status_code, 200)
         self.assertEqual(admin.status_code, 200)
         self.assertNotIn(b'data-upload=', public.data)
+        self.assertIn(b'href="/admin/">Admin</a>', public.data)
         self.assertIn(b'data-upload="bulk"', admin.data)
         self.assertEqual(self.client.get("/api/contests").get_json(), [])
 
