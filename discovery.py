@@ -2,6 +2,7 @@
 
 import json
 from collections import Counter
+from pathlib import Path
 
 ARCHIVES_FILE = ".icpcarchives-editions.json"
 CATALOG_FILE = ".contest-catalogue.json"
@@ -51,6 +52,16 @@ def area_label(value):
     return AREA_ALIASES.get(label.casefold(), label)
 
 
+
+TITLE_EVIDENCE_FILE = ".contest-title-evidence.json"
+
+
+def official_title_evidence(data):
+    verified = read_json(data, TITLE_EVIDENCE_FILE, {})
+    curated = read_json(Path(__file__).resolve().parent / "data", "contest-title-sources.json", {})
+    return {**verified, **curated}
+
+
 def read_json(data, name, default):
     try:
         result = json.loads((data / name).read_text(encoding="utf-8"))
@@ -69,10 +80,13 @@ def read_json(data, name, default):
                                   if field in row})
         else:
             contests.append(row)
+    titles = official_title_evidence(data)
     for section in ("contests", "series"):
         for item in result.get(section, []):
             item["region"] = level_key(item.get("region"))
             item["area"] = area_label(item.get("area"))
+            if section == "contests" and item["id"] in titles:
+                item["official_title"] = titles[item["id"]]["title"]
             if item.get("official_title"):
                 item["title"] = item["official_title"]
     return result

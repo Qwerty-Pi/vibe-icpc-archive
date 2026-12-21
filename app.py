@@ -19,7 +19,7 @@ from werkzeug.security import check_password_hash
 from discovery import (
     CATALOG_FILE, CATALOG_SOURCE, MIRROR_PROGRESS_FILE, OPEN_ALIASES, PRIVATE_PROGRESS_FILE, STATEMENT_DIRECTORIES,
     TUTORIAL_DIRECTORIES, PROGRESS_FILE, catalog_entries, coverage_rows, coverage_summary,
-    LEVEL_LABELS, level_key, read_json, saved_files, statement_pdf_ids, tutorial_pdf_ids,
+    LEVEL_LABELS, level_key, official_title_evidence, read_json, saved_files, statement_pdf_ids, tutorial_pdf_ids,
 )
 
 ROOT = Path(__file__).resolve().parent
@@ -448,7 +448,10 @@ def create_app(data_dir=None):
                 entries[contest_id] = {
                     key: row.get(key) for key in ("id", "title", "year", "region", "area", "source", "pdf_url")
                 }
+        published = official_title_evidence(data)
         for contest_id, entry in entries.items():
+            if contest_id in published and not entry.get("sample"):
+                entry["title"] = published[contest_id]["title"]
             if entry.get("pdf_url"):
                 entry["source_pdf_url"] = entry["pdf_url"]
             elif entry.get("attribution"):
