@@ -17,6 +17,7 @@ from import_contests import (
     CATALOG_FILE, CATALOG_SOURCE, VALID_ID, normalise, public_request, utc_now, write_json,
 )
 from discovery import OPEN_ALIASES, PRIVATE_DIRECTORY, PRIVATE_PROGRESS_FILE, read_json
+from icpcarchive_source import discover as discover_icpcarchive
 
 MAX_BYTES = 80 * 1024 * 1024
 DISK_RESERVE = 3 * 1024**3
@@ -111,6 +112,13 @@ def backup(data, directory, workers, selected):
         sources = {}
         report("Alternate sources were unavailable; continuing with verified catalogue URLs.")
 
+    try:
+        archive_sources = discover_icpcarchive(catalog["contests"], log=report)
+        report(f"Compared against ICPC Archives: found PDF links for {len(archive_sources):,} matched editions.")
+    except Exception as error:
+        archive_sources = {}
+        report(f"ICPC Archives comparison could not finish ({type(error).__name__}); continuing with known sources.")
+
     local = local_pdfs(data)
     jobs = {}
     for row in catalog["contests"]:
@@ -120,12 +128,12 @@ def backup(data, directory, workers, selected):
         hosted = local.pop(contest_id, None) or local.pop(OPEN_ALIASES.get(contest_id), None)
         alternatives, _ = sources.get(contest_id, ([], []))
         candidates = [row["pdf_url"]] if row.get("pdf_url") else []
-        urls = tuple(dict.fromkeys([*candidates, *alternatives]))[:8]
+        urls = tuple(dict.fromkeys([*candidates, *alternatives, *archive_sources.get(contest_id, [])]))[:12]
         if hosted or urls:
             jobs[contest_id] = (hosted, urls)
     for contest_id, hosted in local.items():
         if not selected or contest_id in selected:
-            jobs[contest_id] = (hosted, ())
+            jobs[contest_id] = (hosted, tuple(archive_sources.get(contest_id, []))[:12])
     progress["total"] = len(jobs)
     report(f"Checking {len(jobs):,} editions with at least one known PDF address or local copy.")
 
