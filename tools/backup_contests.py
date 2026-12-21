@@ -94,7 +94,11 @@ def orientation(path):
                 except Exception:
                     continue
                 heading = " ".join(" ".join(lines[:12]).split())
-                if re.search(r"\bcontest[ :–—-]+analysis\b", heading, re.I):
+                if re.search(
+                    r"\b(?:contest|problem)[ :–—-]+analysis\b|"
+                    r"\bthis is an analysis of some possible ways to solve the problems\b",
+                    heading, re.I,
+                ):
                     return "tutorial"
             return "statement"
     except Exception:
