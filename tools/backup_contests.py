@@ -18,7 +18,7 @@ from import_contests import (
     CATALOG_FILE, CATALOG_SOURCE, VALID_ID, normalise, public_request, utc_now, write_json,
 )
 from discovery import (
-    OPEN_ALIASES, PRIVATE_DIRECTORY, PRIVATE_PROGRESS_FILE, PRIVATE_TUTORIAL_DIRECTORY, read_json,
+    OPEN_ALIASES, PRIVATE_DIRECTORY, PRIVATE_PROGRESS_FILE, PRIVATE_TUTORIAL_DIRECTORY, read_json, statement_directory, tutorial_directory as tutorial_path,
 )
 from icpcarchive_source import discover as discover_icpcarchive
 
@@ -35,7 +35,7 @@ def local_pdfs(data):
     paths = {}
     for contest_id, relative in files:
         path = data / relative
-        if path.resolve() == path and path.is_file():
+        if path.resolve() == path and path.is_file() and not path.is_relative_to(tutorial_path(data)):
             paths[contest_id] = path
     return paths
 
@@ -237,8 +237,8 @@ def main():
     if not 1 <= args.workers <= 16:
         parser.error("--workers must be between 1 and 16")
     data = args.data_dir.resolve()
-    directory = data / PRIVATE_DIRECTORY
-    tutorial_directory = data / PRIVATE_TUTORIAL_DIRECTORY
+    directory = statement_directory(data)
+    tutorial_directory = tutorial_path(data)
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     tutorial_directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     with (directory / ".lock").open("w") as lock:

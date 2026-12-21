@@ -19,7 +19,7 @@ from werkzeug.security import check_password_hash
 from discovery import (
     CATALOG_FILE, CATALOG_SOURCE, MIRROR_PROGRESS_FILE, OPEN_ALIASES, PRIVATE_DIRECTORY, PRIVATE_PROGRESS_FILE,
     PRIVATE_TUTORIAL_DIRECTORY, PROGRESS_FILE, catalog_entries, coverage_rows, coverage_summary,
-    private_pdf_ids, private_tutorial_ids, read_json,
+    private_pdf_ids, private_tutorial_ids, read_json, statement_directory, tutorial_directory,
 )
 
 ROOT = Path(__file__).resolve().parent
@@ -188,6 +188,9 @@ def create_app(data_dir=None):
     def sync_directory():
         candidates = []
         for folder, directories, files in os.walk(data):
+            if Path(folder) == tutorial_directory(data):
+                directories.clear()
+                continue
             directories[:] = [name for name in directories if not name.startswith(".")]
             for name in files:
                 path = Path(folder) / name
@@ -363,7 +366,7 @@ def create_app(data_dir=None):
     def private_pdf(contest_id):
         if not ID_PATTERN.fullmatch(contest_id):
             abort(404)
-        path = data / PRIVATE_DIRECTORY / f"{contest_id}.pdf"
+        path = statement_directory(data) / f"{contest_id}.pdf"
         if not path.is_file() or path.resolve() != path:
             abort(404)
         return send_file(path, mimetype="application/pdf", download_name=f"{contest_id}.pdf",
@@ -375,7 +378,7 @@ def create_app(data_dir=None):
     def private_tutorial(contest_id):
         if not ID_PATTERN.fullmatch(contest_id):
             abort(404)
-        path = data / PRIVATE_TUTORIAL_DIRECTORY / f"{contest_id}.pdf"
+        path = tutorial_directory(data) / f"{contest_id}.pdf"
         if not path.is_file() or path.resolve() != path:
             abort(404)
         return send_file(path, mimetype="application/pdf", download_name=f"{contest_id}-tutorial.pdf",
@@ -387,7 +390,7 @@ def create_app(data_dir=None):
         catalog = read_json(data, CATALOG_FILE, {"contests": [], "series": []})
         with database() as db:
             local = [dict(row) for row in db.execute("SELECT * FROM contests")
-                     if (data / row["path"]).is_file()]
+                     if (data / row["path"]).is_file() and not (data / row["path"]).is_relative_to(tutorial_directory(data))]
         rows = coverage_rows(catalog["contests"], local)
         saved = private_pdf_ids(data)
         tutorials = private_tutorial_ids(data)
@@ -410,7 +413,7 @@ def create_app(data_dir=None):
         catalog = read_json(data, CATALOG_FILE, {"contests": []})
         with database() as db:
             local = [public(row) for row in db.execute("SELECT * FROM contests")
-                     if (data / row["path"]).is_file()]
+                     if (data / row["path"]).is_file() and not (data / row["path"]).is_relative_to(tutorial_directory(data))]
         statements = private_pdf_ids(data)
         tutorials = private_tutorial_ids(data)
         editions = catalog["contests"]
@@ -438,7 +441,7 @@ def create_app(data_dir=None):
             if contest_id in statements:
                 entry["statement_url"] = url_for("private_pdf", contest_id=contest_id)
             if contest_id in tutorials:
-                marker = data / PRIVATE_TUTORIAL_DIRECTORY / f"{contest_id}.reclassified"
+                marker = tutorial_directory(data) / f"{contest_id}.reclassified"
                 if contest_id not in statements and not entry.get("filename") and marker.is_file():
                     entry.pop("pdf_url", None)
                 entry["tutorial_url"] = url_for("private_tutorial", contest_id=contest_id)
@@ -460,7 +463,7 @@ def create_app(data_dir=None):
         with database() as db:
             row = get_contest(db, contest_id)
         path = data / row["path"]
-        if not path.is_file() or path.resolve() != path:
+        if not path.is_file() or path.resolve() != path or path.is_relative_to(tutorial_directory(data)):
             abort(404)
         return send_file(path, mimetype="application/pdf", download_name=row["filename"],
                          as_attachment=request.args.get("download") == "1", max_age=0)

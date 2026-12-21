@@ -69,11 +69,21 @@ def catalog_entries(discovered, local):
     return list(by_id.values())
 
 
+def statement_directory(data):
+    nested = data / "statement" / PRIVATE_DIRECTORY
+    return nested if nested.is_dir() else data / PRIVATE_DIRECTORY
+
+
+def tutorial_directory(data):
+    named = data / "tutorial"
+    return named if named.is_dir() else data / PRIVATE_TUTORIAL_DIRECTORY
+
+
 def private_pdf_ids(data):
-    return {path.stem for path in (data / PRIVATE_DIRECTORY).glob("*.pdf")
+    return {path.stem for path in statement_directory(data).glob("*.pdf")
             if path.is_file() and path.resolve() == path}
 
 
 def private_tutorial_ids(data):
-    return {path.stem for path in (data / PRIVATE_TUTORIAL_DIRECTORY).glob("*.pdf")
+    return {path.stem for path in tutorial_directory(data).glob("*.pdf")
             if path.is_file() and path.resolve() == path}
