@@ -19,7 +19,7 @@ from backfill_codeforces import read_public_json, save_pdf
 from discovery import (
     CATALOG_FILE, OPEN_ALIASES, PRIVATE_PROGRESS_FILE, TUTORIAL_DIRECTORIES, read_json, statement_pdf_ids,
 )
-from icpcarchive_source import statement_link
+from icpcarchive_source import page_document, statement_link
 
 REPORT_FILE = ".statement-research-results.json"
 SOURCE_LINKS = ".statement-research-sources.json"
@@ -82,8 +82,8 @@ def inspect_edition(job, directory, upstream, seeds):
                     yield url
         year = row.get("year")
         for page in organizer_pages:
-            for url in discover_page_pdfs(page):
-                if year and re.search(rf"(?<!\d){year}(?!\d)", unquote(url)) and statement_link(url, ""):
+            for url, label in page_document(page)[0]:
+                if year and re.search(rf"(?<!\d){year}(?!\d)", unquote(url)) and statement_link(url, label):
                     yield url
 
     checked = outcome["attempts"]
@@ -113,6 +113,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-dir", type=Path, default=Path("data"))
     parser.add_argument("--workers", type=int, choices=range(1, 17), default=12)
+    parser.add_argument("--contest", action="append", default=[], help="Check only these contest IDs.")
     args = parser.parse_args()
     data = args.data_dir.resolve()
     destination = data / ".private-pdfs"
@@ -120,7 +121,8 @@ def main():
 
     with (data / ".statement-research.lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        jobs = list(missing_rows(data))
+        jobs = [(row, display) for row, display in missing_rows(data)
+                if not args.contest or {row["id"], display}.intersection(args.contest)]
         seeds = read_json(Path(__file__).resolve().parents[1] / "data", "statement-research.json", {})
         snapshot = read_public_json(CATALOG_SOURCE + "catalogue.json")
         upstream = {row["id"]: row for series in snapshot["series"].values() for row in series["contests"]}
