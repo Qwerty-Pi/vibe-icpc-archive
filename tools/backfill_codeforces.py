@@ -179,8 +179,7 @@ def backfill(data, row, key, has_tutorial, gym_index, source_rows, verified):
     return key, info
 
 
-def run(data, workers):
-    rows = list(missing_editions(data))
+def run(data, workers, rows):
     print(f"Checking {len(rows)} Asia East contests with no statement PDF.", flush=True)
     listing = read_public_json(f"{CF}/api/contest.list?gym=true")
     if listing.get("status") != "OK":
@@ -208,11 +207,22 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-dir", type=Path, default=Path("data"))
     parser.add_argument("--workers", type=int, choices=range(1, 9), default=4)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--export-inventory", action="store_true", help="Print pending editions as JSON.")
+    mode.add_argument("--inventory", type=Path, help="Read a pending edition list from another archive.")
     args = parser.parse_args()
     data = args.data_dir.resolve()
+    rows = (json.loads(args.inventory.read_text(encoding="utf-8")) if args.inventory
+            else list(missing_editions(data)))
+    if any(not VALID_ID.fullmatch(key) for _, key, _ in rows):
+        parser.error("Inventory includes an invalid contest ID.")
+    if args.export_inventory:
+        print(json.dumps(rows, ensure_ascii=False))
+        return
+    data.mkdir(parents=True, exist_ok=True)
     with (data / ".codeforces-backfill.lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        run(data, args.workers)
+        run(data, args.workers, rows)
 
 
 if __name__ == "__main__":
