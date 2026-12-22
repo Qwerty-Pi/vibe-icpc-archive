@@ -591,6 +591,10 @@ def create_app(data_dir=None):
 
     @app.get("/contests/<contest_id>")
     def contest_page(contest_id):
+        with database() as db:
+            renamed = contest_renames(db).get(contest_id)
+        if renamed:
+            return redirect(url_for("contest_page", contest_id=renamed))
         entry, statement, problems = contest_documents(contest_id)
         return render_template("contest.html", contest=entry, statement=statement,
                                problems=problems, level_labels=LEVEL_LABELS)
@@ -599,6 +603,10 @@ def create_app(data_dir=None):
     def problem_page(contest_id, label):
         if not re.fullmatch(r"[A-Z]", label):
             abort(404)
+        with database() as db:
+            renamed = contest_renames(db).get(contest_id)
+        if renamed:
+            return redirect(url_for("problem_page", contest_id=renamed, label=label))
         entry, statement, problems = contest_documents(contest_id)
         problem = next((problem for problem in problems if problem[0] == label), None)
         if problem is None:
