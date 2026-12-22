@@ -1,4 +1,4 @@
-"""Find missing Asia East statements and editorials in the public Codeforces Gym catalog."""
+"""Find missing statements and editorials in the public Codeforces Gym catalog."""
 
 import argparse
 from collections import defaultdict, Counter
@@ -48,7 +48,7 @@ def title_key(title):
     return tuple(sorted(key))
 
 
-def missing_editions(data):
+def missing_editions(data, area):
     statements, tutorials = statement_pdf_ids(data), tutorial_pdf_ids(data)
     renamed = {}
     local = set()
@@ -59,7 +59,7 @@ def missing_editions(data):
             local = {key for key, path in db.execute("SELECT id, path FROM contests WHERE sample = 0")
                      if (data / path).is_file() and not Path(path).parts[0].startswith(("tutorial", ".private-tutorial"))}
     for row in read_json(data, CATALOG_FILE, {"contests": []})["contests"]:
-        if row.get("area") != "Asia East" or row.get("existence") == "Upcoming":
+        if (area and row.get("area") != area) or row.get("existence") == "Upcoming":
             continue
         key = renamed.get(row["id"], row["id"])
         linked = {row["id"], key, *row.get("document_aliases", ())}
@@ -136,9 +136,9 @@ def save_pdf(url, target):
 
 def backfill(data, row, key, has_tutorial, gym_index, source_rows, verified):
     confirmed = verified.get(row["id"], {})
-    official_sources = source_rows.get(row["id"], ())
+    reference_sources = source_rows.get(row["id"], ())
     source_urls = [row.get("problem_source") or "", row.get("source") or ""]
-    source_urls.extend(item.get("url", "") for item in official_sources)
+    source_urls.extend(item.get("url", "") for item in reference_sources)
     linked = {match for url in source_urls if (match := gym_id(url))}
     match_title = row["title"]
     if not YEAR.search(match_title):
@@ -157,7 +157,7 @@ def backfill(data, row, key, has_tutorial, gym_index, source_rows, verified):
         info["page_error"] = f"HTTP {error.code}"
     except (OSError, ValueError) as error:
         info["page_error"] = type(error).__name__
-    for item in official_sources:
+    for item in reference_sources:
         url = item.get("url", "")
         if not item.get("scope") and (kind := classify_link(url, "", gym)):
             if url not in documents[kind]:
@@ -180,7 +180,7 @@ def backfill(data, row, key, has_tutorial, gym_index, source_rows, verified):
 
 
 def run(data, workers, rows):
-    print(f"Checking {len(rows)} Asia East contests with no statement PDF.", flush=True)
+    print(f"Checking {len(rows)} contests with no statement PDF.", flush=True)
     listing = read_public_json(f"{CF}/api/contest.list?gym=true")
     if listing.get("status") != "OK":
         raise SystemExit(f"Codeforces Gym listing unavailable: {listing.get('comment', 'unknown error')}")
@@ -196,7 +196,17 @@ def run(data, workers, rows):
     verified = read_json(Path(__file__).resolve().parents[1] / "data", "codeforces-documents.json", {})
     with ThreadPoolExecutor(max_workers=workers) as pool:
         results = dict(pool.map(lambda job: backfill(data, *job, gyms, sources, verified), rows))
-    write_json(data / REPORT, results)
+    previous = read_json(data, REPORT, {})
+    write_json(data / REPORT, {**previous, **results})
+    evidence_path = ".statement-research-sources.json"
+    evidence = read_json(data, evidence_path, {})
+    source_ids = {key: row["id"] for row, key, _ in rows}
+    for key, result in results.items():
+        for url, outcome in result.get("documents", {}).get("statement", {}).items():
+            if outcome == "saved":
+                evidence[source_ids[key]] = url
+                break
+    write_json(data / evidence_path, evidence)
     print(dict(Counter(value["status"] for value in results.values())))
     print("Page errors:", dict(Counter(row["page_error"] for row in results.values() if "page_error" in row)))
     print("Downloads:", dict(Counter(result for row in results.values()
@@ -207,13 +217,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-dir", type=Path, default=Path("data"))
     parser.add_argument("--workers", type=int, choices=range(1, 9), default=4)
+    parser.add_argument("--all-regions", action="store_true", help="Search every area, rather than just Asia East.")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--export-inventory", action="store_true", help="Print pending editions as JSON.")
     mode.add_argument("--inventory", type=Path, help="Read a pending edition list from another archive.")
     args = parser.parse_args()
     data = args.data_dir.resolve()
     rows = (json.loads(args.inventory.read_text(encoding="utf-8")) if args.inventory
-            else list(missing_editions(data)))
+            else list(missing_editions(data, None if args.all_regions else "Asia East")))
     if any(not VALID_ID.fullmatch(key) for _, key, _ in rows):
         parser.error("Inventory includes an invalid contest ID.")
     if args.export_inventory:
