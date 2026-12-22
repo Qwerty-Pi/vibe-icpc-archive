@@ -184,6 +184,31 @@ def edition_id(url, year, title):
     return result if VALID_ID.fullmatch(result) else None
 
 
+
+def edition_link(url, label):
+    path = unquote(urlsplit(url).path)
+    if urlsplit(url).netloc != urlsplit(BASE).netloc or not YEAR.search(path):
+        return False
+    if path.lower().endswith(".pdf"):
+        return statement_link(url, label)
+    return bool(re.search(r"/[^/]*(?:19|20)\d{2}[^/]*/(?:problems/)?index\.html$", path, re.I))
+
+
+def canonical_series_id(url, year):
+    path = unquote(urlsplit(url).path).casefold()
+    if path.startswith("/icpc-world-finals/"):
+        return f"wf-{year}"
+    for section, series in {
+        "central-europe": "cerc",
+        "northwestern-europe": "nwerc",
+        "southeastern-europe": "seerc",
+        "southwestern-europe": "swerc",
+    }.items():
+        if path.startswith(f"/europe/{section}/"):
+            return f"{series}-{year}"
+    return None
+
+
 def discover(contests, log=lambda _message: None, missing=None, outcomes=None):
     """Find PDF sources for known editions, or fill the missing-edition mapping."""
     root = page(BASE)
@@ -199,20 +224,22 @@ def discover(contests, log=lambda _message: None, missing=None, outcomes=None):
         visited.add(category_url)
         for url, label in page(category_url):
             match = YEAR.search(url + " " + label)
-            if match and urlsplit(url).netloc == urlsplit(BASE).netloc:
+            if match and (edition_link(url, label) if missing is not None else urlsplit(url).netloc == urlsplit(BASE).netloc):
                 editions.append((url, f"{category_name} {label}", int(match[0])))
             elif (urlsplit(url).netloc == urlsplit(BASE).netloc and url.lower().endswith(".html")
                   and url not in visited and len(visited) < 100):
                 visited.add(url)
                 for nested, nested_label in page(url):
                     nested_match = YEAR.search(nested + " " + nested_label)
-                    if nested_match and urlsplit(nested).netloc == urlsplit(BASE).netloc:
+                    if nested_match and (edition_link(nested, nested_label) if missing is not None
+                                         else urlsplit(nested).netloc == urlsplit(BASE).netloc):
                         editions.append((nested, f"{category_name} {nested_label}", int(nested_match[0])))
 
     by_year = defaultdict(list)
     for contest in contests:
         if contest.get("year"):
             by_year[int(contest["year"])].append(contest)
+    by_id = {row["id"]: row for row in contests}
     occupied = {key for row in contests for key in (row["id"], row.get("display_id")) if key}
     by_source = {row["source"]: row for row in contests
                  if row.get("source", "").startswith(BASE)}
@@ -237,7 +264,9 @@ def discover(contests, log=lambda _message: None, missing=None, outcomes=None):
                              for item in by_year.get(year, ())), key=lambda pair: pair[0], reverse=True)
         threshold = 0.65 if missing is not None else 0.29
         matched = candidates and candidates[0][0] >= threshold
-        direct = by_source.get(url) if missing is not None else None
+        direct = None
+        if missing is not None:
+            direct = by_id.get(canonical_series_id(url, year)) or by_source.get(url)
         if not direct and matched and len(candidates) > 1 and candidates[0][0] - candidates[1][0] < 0.07:
             outcomes[url] = {"title": label, "status": "ambiguous match"}
             continue
