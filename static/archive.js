@@ -19,7 +19,6 @@ let page = 1;
 const pageSize = 30;
 let dialogVersion = 0;
 let toastTimer;
-let deepLinkOpen = false;
 
 function element(tag, className, label) {
   const item = document.createElement(tag);
@@ -113,7 +112,9 @@ function contestRow(contest) {
   const row = element("tr", "contest-row");
   const yearCell = element("td", "", contest.year || "—");
   const titleCell = element("td", "");
-  const title = button(contest.title, "admin-title-button", () => showDetails(contest));
+  const title = link(contest.title, "admin-title-button", "/contests/" + encodeURIComponent(contest.id));
+  title.target = "_blank";
+  title.rel = "noopener";
   titleCell.append(title);
   const idCell = element("td", "contest-id");
   idCell.append(element("span", "", contest.id));
@@ -222,14 +223,6 @@ async function loadContests() {
   render();
 }
 
-function clearLink() {
-  if (!deepLinkOpen) return;
-  deepLinkOpen = false;
-  const url = new URL(location.href);
-  url.searchParams.delete("contest");
-  history.replaceState(null, "", url);
-}
-
 function openDialog(title, description, submit) {
   const version = ++dialogVersion;
   $("#modal-title").textContent = title;
@@ -266,7 +259,6 @@ function showError(message) {
 
 function closeDialog() {
   dialogVersion += 1;
-  clearLink();
   modal.close();
 }
 
@@ -288,48 +280,6 @@ function addFields(container, values) {
 
 function readFields(container) {
   return Object.fromEntries([...container.querySelectorAll("input,select")].map((input) => [input.name, input.value]));
-}
-
-function showDetails(contest) {
-  openDialog(contest.title, contest.sample ? "Sample problemset" : contest.pdf_url && !contest.statement_url ? "Externally hosted PDF" : "Contest problemset");
-  const url = new URL(location.href);
-  url.searchParams.set("contest", contest.id);
-  history.replaceState(null, "", url);
-  deepLinkOpen = true;
-  const list = element("dl", "details");
-  for (const [name, value] of [
-    ["Contest ID", contest.id], ["Year", contest.year || "Unspecified"],
-    ["Contest level", LevelLabels[contest.region] || LevelLabels.practice], ["Super-region", contest.area],
-    ["PDF", contest.filename], ["Pages", contest.pages]
-  ]) {
-    if (value) list.append(element("dt", "", name), element("dd", "", value));
-  }
-  if (contest.source_pdf_url) {
-    const reference = element("dd");
-    reference.append(link("Source PDF ↗", "pdf-link", contest.source_pdf_url));
-    list.append(element("dt", "", "PDF source"), reference);
-  }
-  if (contest.source) {
-    const reference = element("dd");
-    reference.append(link("Contest record ↗", "pdf-link", contest.source));
-    list.append(element("dt", "", "Catalogue"), reference);
-  }
-  if (contest.attribution) {
-    const {credit, url, license, license_url: licenseURL, evidence_url: evidenceURL} = contest.attribution;
-    const source = element("dd");
-    source.append(link(credit, "pdf-link", url));
-    const terms = element("dd");
-    terms.append(link(license, "pdf-link", licenseURL), document.createTextNode(" · Unmodified PDF"));
-    if (evidenceURL) terms.append(document.createTextNode(" · "), link("Publisher’s notice", "pdf-link", evidenceURL));
-    list.append(element("dt", "", "Source"), source, element("dt", "", "License"), terms);
-  }
-  body.append(list);
-  if (canManage) {
-    actions.append(button("Edit contest", "button secondary", () => editContest(contest)));
-  }
-  if (contest.filename) actions.append(link("Download PDF", "button secondary", pdfURL(contest) + "?download=1"));
-  if (hasStatement(contest)) actions.append(pdfLink(contest, "button primary"));
-  if (contest.tutorial_url) actions.append(link("Download tutorial", "button secondary", contest.tutorial_url));
 }
 
 async function finishMutation(version, message) {
@@ -488,13 +438,7 @@ function resetPage() {
 search.addEventListener("input", resetPage);
 [year, region, area].forEach((field) => field.addEventListener("change", resetPage));
 
-loadContests().then(() => {
-  const requested = new URLSearchParams(location.search).get("contest");
-  if (!requested) return;
-  const contest = contests.find((entry) => entry.id === requested);
-  if (contest) showDetails(contest);
-  else notify("The requested contest could not be found.");
-}).catch(() => {
+loadContests().catch(() => {
   status.textContent = "The archive could not be loaded.";
   const row = element("tr", "archive-empty");
   const cell = element("td");

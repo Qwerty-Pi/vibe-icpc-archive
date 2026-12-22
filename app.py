@@ -320,6 +320,8 @@ def create_app(data_dir=None):
         if not admin_signed_in():
             if is_api or request.path.startswith("/api/"):
                 return jsonify(error="Sign in to access the archive."), 401
+            if request.endpoint == "contest_page":
+                return redirect(url_for("admin_login", contest=request.view_args["contest_id"]), code=303)
             destination = request.endpoint if request.endpoint in {"coverage", "home"} else None
             return redirect(url_for("admin_login", next=destination), code=303)
         if is_api and request.method in {"POST", "PATCH", "DELETE"}:
@@ -342,9 +344,12 @@ def create_app(data_dir=None):
         destination = request.args.get("next")
         if destination not in {"home", "coverage"}:
             destination = "admin"
+        contest_id = request.args.get("contest", "")
+        contest_id = contest_id if ID_PATTERN.fullmatch(contest_id) else None
+        destination_url = url_for("contest_page", contest_id=contest_id) if contest_id else url_for(destination)
         if admin_signed_in():
-            return redirect(url_for(destination), code=303)
-        login_url = url_for("admin_login", next=destination if destination != "admin" else None)
+            return redirect(destination_url, code=303)
+        login_url = url_for("admin_login", next=destination if destination != "admin" else None, contest=contest_id)
         if request.method == "POST":
             request.max_content_length = 8192
             if not valid_csrf(request.form.get("csrf")):
@@ -358,7 +363,7 @@ def create_app(data_dir=None):
                 session.permanent = True
                 session["admin"] = username
                 session["csrf"] = token_urlsafe(32)
-                return redirect(url_for(destination), code=303)
+                return redirect(destination_url, code=303)
             return render_template("login.html", token=session["csrf"], action=login_url,
                                    error="The username or password is incorrect."), 401
         return render_template("login.html", token=session.setdefault("csrf", token_urlsafe(32)), action=login_url)
@@ -384,10 +389,16 @@ def create_app(data_dir=None):
 
     @app.get("/")
     def home():
+        contest_id = request.args.get("contest", "")
+        if ID_PATTERN.fullmatch(contest_id):
+            return redirect(url_for("contest_page", contest_id=contest_id), code=303)
         return render_template("index.html", regions=REGIONS, can_manage=False)
 
     @app.get("/admin/")
     def admin():
+        contest_id = request.args.get("contest", "")
+        if ID_PATTERN.fullmatch(contest_id):
+            return redirect(url_for("contest_page", contest_id=contest_id), code=303)
         return render_template("index.html", regions=REGIONS, can_manage=True, csrf_token=session["csrf"])
 
     @app.get("/admin/coverage")
@@ -546,6 +557,18 @@ def create_app(data_dir=None):
     @app.get("/admin/api/contests")
     def admin_contests():
         return jsonify(archive_entries(include_all=True))
+
+    @app.get("/contests/<contest_id>")
+    def contest_page(contest_id):
+        if not ID_PATTERN.fullmatch(contest_id):
+            abort(404)
+        entry = next((row for row in archive_entries(include_all=True) if row["id"] == contest_id), None)
+        if not entry:
+            abort(404)
+        statement = entry.get("statement_url") or entry.get("pdf_url")
+        if not statement and entry.get("filename"):
+            statement = url_for("pdf", contest_id=contest_id)
+        return render_template("contest.html", contest=entry, statement=statement, level_labels=LEVEL_LABELS)
 
     @app.get("/api/contests/<contest_id>")
     def contest(contest_id):

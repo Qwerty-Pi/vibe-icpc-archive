@@ -178,3 +178,7 @@ dialog::backdrop{background:#28231ed0}
 .matrix-uncertain{color:#6c5e44}.matrix-cell.matrix-uncertain{background:#f4f0e7}
 .matrix-cell:hover{border-color:currentColor}
 #edition-details{scroll-margin-top:16px}
+
+.contest-detail{max-width:880px;padding-block:32px 56px}
+.contest-detail h1{font-size:clamp(28px,5vw,48px);line-height:1.15;margin:0 0 24px;overflow-wrap:anywhere}
+.contest-downloads{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:24px}

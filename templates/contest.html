@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ contest.title }} · ICPC Archive</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="header">
+    <div class="frame header-inner">
+      <a class="brand" href="{{ url_for('home') }}">ICPC Archive</a>
+    </div>
+  </header>
+  <main class="frame contest-detail">
+    <a class="pdf-link" href="{{ url_for('home') }}">← Browse contests</a>
+    <article class="coverage-panel" aria-labelledby="contest-title">
+      <h1 id="contest-title">{{ contest.title }}</h1>
+      <dl class="details">
+        <dt>Contest ID</dt><dd>{{ contest.id }}</dd>
+        <dt>Year</dt><dd>{{ contest.year or "Unspecified" }}</dd>
+        <dt>Level</dt><dd>{{ level_labels.get(contest.region, "Practice") }}</dd>
+        {% if contest.area %}<dt>Region</dt><dd>{{ contest.area }}</dd>{% endif %}
+        {% if contest.filename %}<dt>PDF</dt><dd>{{ contest.filename }}</dd>{% endif %}
+        {% if contest.pages %}<dt>Pages</dt><dd>{{ contest.pages }}</dd>{% endif %}
+        {% if contest.source %}<dt>Contest record</dt><dd><a class="pdf-link" href="{{ contest.source }}">Open source record ↗</a></dd>{% endif %}
+        {% if contest.source_pdf_url %}<dt>PDF source</dt><dd><a class="pdf-link" href="{{ contest.source_pdf_url }}">Open source PDF ↗</a></dd>{% endif %}
+        {% if contest.attribution %}
+          <dt>Publisher</dt><dd><a class="pdf-link" href="{{ contest.attribution.url }}">{{ contest.attribution.credit }}</a></dd>
+          <dt>License</dt><dd><a class="pdf-link" href="{{ contest.attribution.license_url }}">{{ contest.attribution.license }}</a>
+          {% if contest.attribution.evidence_url %} · <a class="pdf-link" href="{{ contest.attribution.evidence_url }}">Publisher’s notice ↗</a>{% endif %}</dd>
+        {% endif %}
+      </dl>
+      <div class="contest-downloads">
+        {% if statement %}
+          <a class="button primary" href="{{ statement }}" target="_blank" rel="noopener">View statement ↗</a>
+        {% else %}
+          <p>No statement PDF is available.</p>
+        {% endif %}
+        {% if contest.filename %}<a class="button secondary" href="{{ statement }}" download>Download statement</a>{% endif %}
+        {% if contest.tutorial_url %}<a class="button secondary" href="{{ contest.tutorial_url }}">Download tutorial</a>{% endif %}
+      </div>
+    </article>
+  </main>
+</body>
+</html>
