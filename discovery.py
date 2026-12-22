@@ -82,8 +82,10 @@ def canonical_series_id(url, year):
         return f"xian-{year}"
     if path.startswith("/icpc-world-finals/"):
         return f"wf-{year}"
+    if "/benelux-algorithm-programming-contest/" in path:
+        series = "bapc-prelims" if re.search(r"prelim|qualif|voorronde", path) else "bapc"
+        return f"{series}-{year}"
     for folder, series in {
-        "benelux-algorithm-programming-contest": "bapc",
         "german-collegiate-programming-contest": "gcpc",
         "nordic-collegiate-programming-contest": "nordic",
     }.items():

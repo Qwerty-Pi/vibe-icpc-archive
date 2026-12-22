@@ -194,7 +194,7 @@ def create_app(data_dir=None):
         if relative in open_contests:
             return open_contests[relative]
         path = Path(relative)
-        if path.parent in {Path("open"), Path("mirrors")}:
+        if path.parent in {Path("open"), Path("mirrors"), Path("statement")}:
             return read_json(data, path.with_suffix(".json"), None)
         return None
 
@@ -226,6 +226,9 @@ def create_app(data_dir=None):
                 source = licensed_source(relative)
                 if source:
                     inferred.update({key: source[key] for key in ("title", "id", "year", "region")})
+                if path.parent == data / "statement":
+                    if re.fullmatch(r"(?:bapc(?:-prelims)?|benelux)-\d{4}", path.stem):
+                        inferred["id"] = path.stem.replace("benelux-", "bapc-", 1)
             except (Invalid, OSError) as exc:
                 app.logger.warning("Skipping %s: %s", relative, exc)
                 continue
@@ -237,7 +240,9 @@ def create_app(data_dir=None):
             for relative, path, inferred in pending:
                 if not db.execute("INSERT OR IGNORE INTO imported VALUES (?)", (relative,)).rowcount:
                     continue
-                if relative.startswith("mirrors/") and inferred["id"] in existing:
+                if (relative.startswith("mirrors/") or (
+                    relative.startswith("statement/") and re.fullmatch(r"bapc(?:-prelims)?-\d{4}", inferred["id"])
+                )) and inferred["id"] in existing:
                     continue
                 contest_id = next_id(inferred["id"], existing)
                 existing.add(contest_id)
