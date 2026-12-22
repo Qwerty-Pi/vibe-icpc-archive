@@ -1,7 +1,7 @@
 """Save problemset PDFs for editions listed only on ICPC Archives."""
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import fcntl
 import os
 from io import BytesIO
@@ -13,7 +13,7 @@ from tempfile import TemporaryDirectory
 from pypdf import PdfReader, PdfWriter
 
 from backup_contests import DISK_RESERVE, MAX_BYTES, fetch_pdf
-from discovery import ARCHIVES_FILE, CATALOG_FILE, PRIVATE_PROGRESS_FILE, STATEMENT_DIRECTORIES, read_json, saved_files
+from discovery import ARCHIVES_FILE, CATALOG_FILE, PRIVATE_PROGRESS_FILE, STATEMENT_DIRECTORIES, TUTORIAL_DIRECTORIES, read_json, saved_files, statement_pdf_ids
 from icpcarchive_source import discover, edition_id, problem_pdf_links
 from import_contests import public_request, utc_now, write_json
 
@@ -21,17 +21,24 @@ from import_contests import public_request, utc_now, write_json
 def known_contests(data):
     catalog = read_json(data, CATALOG_FILE, {})
     contests = {row["id"]: row for row in catalog["contests"]}
-    for contest_id, row in contests.items():
-        row["has_statement"] = row.get("pdf_status") == "External PDF" or bool(
-            next(saved_files(data, STATEMENT_DIRECTORIES, f"{contest_id}.pdf"), None)
-        )
+    saved = statement_pdf_ids(data)
+    renames = {}
     database = data / ".archive.sqlite3"
     if database.is_file():
         with sqlite3.connect(database.as_uri() + "?mode=ro", uri=True) as db:
             db.row_factory = sqlite3.Row
+            if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'contest_renames'").fetchone():
+                renames = dict(db.execute("SELECT source_id, current_id FROM contest_renames"))
             for row in db.execute("SELECT id, title, year, region, path FROM contests WHERE sample = 0"):
-                if (data / row["path"]).is_file() and not Path(row["path"]).parts[0].startswith("tutorial"):
+                relative = Path(row["path"])
+                if (data / relative).is_file() and not any(
+                    relative.is_relative_to(folder) for folder in TUTORIAL_DIRECTORIES
+                ):
                     contests.setdefault(row["id"], dict(row))["has_statement"] = True
+    for contest_id, row in contests.items():
+        row["display_id"] = renames.get(contest_id, contest_id)
+        linked_ids = {contest_id, row["display_id"], *row.get("document_aliases", ())}
+        row["has_statement"] = bool(row.get("has_statement") or row.get("pdf_url") or linked_ids & saved)
     return list(contests.values())
 
 
@@ -77,7 +84,10 @@ def download(directory, contest_id, record):
                     break
                 targets["tutorial"].unlink(missing_ok=True)
         if sources:
-            targets["statement"].replace(directory / f"{contest_id}.pdf")
+            try:
+                os.link(targets["statement"], directory / f"{contest_id}.pdf")
+            except FileExistsError:
+                return []
         return sources
 
 
@@ -93,24 +103,32 @@ def run(data, directory, workers):
 
     report("Comparing ICPC Archives with the current catalog.")
     candidates = {}
-    discover(known_contests(data), missing=candidates)
+    outcomes = {}
+    discover(known_contests(data), missing=candidates, outcomes=outcomes)
     progress["total"] = len(candidates)
-    report(f"Found {len(candidates)} unmatched editions with candidate PDF links.")
+    report(f"Found {len(candidates)} editions missing statements with candidate PDF links.")
     records = read_json(data, ARCHIVES_FILE, {})
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        jobs = {key: pool.submit(download, directory, key, row) for key, row in candidates.items()}
-        for key, job in jobs.items():
+        jobs = {pool.submit(download, directory, row["file_id"], row): key for key, row in candidates.items()}
+        for job in as_completed(jobs):
+            key = jobs[job]
+            candidate = candidates[key]
             sources = job.result()
+            outcomes[candidate["source"]] = {
+                "id": key, "title": candidate["title"], "status": "saved" if sources else "no complete PDF",
+                "problem_count": len(candidate["problems"]),
+            }
             progress["processed"] += 1
             if not sources:
                 progress["unavailable"] += 1
                 continue
-            record = {field: value for field, value in candidates[key].items() if field not in {"urls", "problems"}}
+            record = {field: value for field, value in candidates[key].items() if field not in {"urls", "problems", "file_id"}}
             records[key] = dict(record, id=key, problem_pdf_sources=sources, existence="Documented",
                                 pdf_status="Saved statement")
             write_json(data / ARCHIVES_FILE, records)
             progress["saved"] += 1
             report(f"Saved {key} using {len(sources)} source PDFs.")
+    write_json(data / ".icpcarchives-audit.json", outcomes)
     progress["state"] = "Complete"
     report(f"ICPC Archives comparison complete. {progress['saved']} editions added and "
            f"{progress['unavailable']} candidate downloads did not yield a statement.")

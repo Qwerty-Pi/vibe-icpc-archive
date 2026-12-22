@@ -184,7 +184,7 @@ def edition_id(url, year, title):
     return result if VALID_ID.fullmatch(result) else None
 
 
-def discover(contests, log=lambda _message: None, missing=None):
+def discover(contests, log=lambda _message: None, missing=None, outcomes=None):
     """Find PDF sources for known editions, or fill the missing-edition mapping."""
     root = page(BASE)
     if not root:
@@ -213,6 +213,11 @@ def discover(contests, log=lambda _message: None, missing=None):
     for contest in contests:
         if contest.get("year"):
             by_year[int(contest["year"])].append(contest)
+    occupied = {key for row in contests for key in (row["id"], row.get("display_id")) if key}
+    by_source = {row["source"]: row for row in contests
+                 if row.get("source", "").startswith(BASE)}
+    if outcomes is None:
+        outcomes = {}
     found = defaultdict(list)
     seen = set()
     for url, label, year in editions:
@@ -232,10 +237,13 @@ def discover(contests, log=lambda _message: None, missing=None):
                              for item in by_year.get(year, ())), key=lambda pair: pair[0], reverse=True)
         threshold = 0.65 if missing is not None else 0.29
         matched = candidates and candidates[0][0] >= threshold
-        if matched and len(candidates) > 1 and candidates[0][0] - candidates[1][0] < 0.07:
+        direct = by_source.get(url) if missing is not None else None
+        if not direct and matched and len(candidates) > 1 and candidates[0][0] - candidates[1][0] < 0.07:
+            outcomes[url] = {"title": label, "status": "ambiguous match"}
             continue
-        existing = candidates[0][1] if matched else None
+        existing = direct or (candidates[0][1] if matched else None)
         if missing is not None and existing and existing.get("has_statement"):
+            outcomes[url] = {"id": existing["id"], "status": "already available"}
             continue
         if not matched and missing is None:
             continue
@@ -266,6 +274,7 @@ def discover(contests, log=lambda _message: None, missing=None):
                         problems = problem_groups(page(index))
                         break
             if not edition or not (links or problems):
+                outcomes[url] = {"title": label, "status": "no booklet or ordered problem list"}
                 continue
             title = " ".join(label.removeprefix("ICPC Archives ").split())
             if not words(YEAR.sub("", title)):
@@ -273,7 +282,8 @@ def discover(contests, log=lambda _message: None, missing=None):
             official = edition_name(headings)
             title = official or title
             key = existing["id"] if existing else edition_id(url, year, title)
-            if not key or key in missing:
+            if not key or key in missing or (not existing and key in occupied):
+                outcomes[url] = {"title": title, "status": "ID needs review", "id": key}
                 continue
             level = "regional"
             if "world finals" in title.lower():
@@ -286,6 +296,7 @@ def discover(contests, log=lambda _message: None, missing=None):
                 "year": year, "region": existing["region"] if existing else level,
                 "area": existing.get("area") if existing else area_label(parts[0].replace("-", " ")),
                 "source": url, "urls": links, "problems": problems,
+                "file_id": existing.get("display_id", key) if existing else key,
             }
         else:
             contest_id = candidates[0][1]["id"]
