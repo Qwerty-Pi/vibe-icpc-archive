@@ -180,7 +180,7 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(self.client.delete("/admin/api/contests/new-id-2025",
                                             headers=self.write_headers).status_code, 204)
 
-        # A refreshed catalogue still contains the contest upstream.
+        # The import file still contains the original record.
         self.client = self.make_client()
         self.sign_in()
         for path in ("/api/contests", "/admin/api/contests"):
