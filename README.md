@@ -13,7 +13,7 @@ python -m pip install -r requirements.txt
 python app.py
 ```
 
-Open [localhost:8000](http://localhost:8000) to browse, or [localhost:8000/admin/](http://localhost:8000/admin/) to manage contests. Set `PORT` to change the port and `HOST` to change the listen address. The administrator signs in at `/admin/login`. To enable management, set `ICPC_SECRET_KEY` to a persistent, randomly generated secret, `ICPC_ADMIN_PASSWORD_HASH` to a Werkzeug password hash, and optionally `ICPC_ADMIN_USERNAME` (defaults to `archive`).
+Open [localhost:8000](http://localhost:8000) to browse, or [localhost:8000/admin/](http://localhost:8000/admin/) to manage contests. Set `PORT` to change the port and `HOST` to change the listen address. Browsing and management are available without signing in when `ICPC_ADMIN_PASSWORD_HASH` is unset. For a shared deployment, require sign-in at `/admin/login` by setting `ICPC_SECRET_KEY` to a persistent random secret and `ICPC_ADMIN_PASSWORD_HASH` to a Werkzeug password hash. `ICPC_ADMIN_USERNAME` defaults to `archive`.
 
 ```sh
 export ICPC_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')"

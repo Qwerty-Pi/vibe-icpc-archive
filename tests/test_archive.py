@@ -5,6 +5,7 @@ import unittest
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from werkzeug.security import generate_password_hash
 
@@ -68,6 +69,22 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(self.client.post("/admin/api/contests").status_code, 403)
         response = self.client.post("/admin/api/contests", headers={"X-Archive-Request": "1"})
         self.assertEqual(response.status_code, 403)
+
+    def test_unconfigured_archive_allows_local_management_without_sign_in(self):
+        with patch.dict("os.environ", {"ICPC_ADMIN_PASSWORD_HASH": "", "ICPC_SECRET_KEY": ""}):
+            client = create_app(self.data).test_client()
+        self.assertEqual(client.get("/").status_code, 200)
+        self.assertEqual(client.get("/admin/login").location, "/admin/")
+        page = client.get("/admin/")
+        self.assertEqual(page.status_code, 200)
+        token = re.search(rb'name="archive-csrf" content="([^"]+)"', page.data)[1].decode()
+        record = {"id": "local-contest", "title": "Local Contest", "year": "2025", "region": "practice"}
+        response = client.post("/admin/api/contests", data={
+            "records": json.dumps([record]), "files": self.upload("local.pdf"),
+        }, headers={"X-Archive-Request": "1", "X-Archive-CSRF": token})
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(client.get("/contests/local-contest").status_code, 200)
+        self.assertEqual(client.delete("/admin/api/contests/local-contest").status_code, 403)
 
     def test_login_rejects_bad_password_and_requires_csrf(self):
         response = self.client.post("/admin/login", data={"username": "archive", "password": "wrong"})

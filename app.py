@@ -162,6 +162,8 @@ def create_app(data_dir=None):
         SESSION_REFRESH_EACH_REQUEST=False,
         PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
     )
+    if not app.config["ADMIN_PASSWORD_HASH"] and not app.secret_key:
+        app.secret_key = token_urlsafe(32)
 
     @contextmanager
     def database(write=False):
@@ -318,7 +320,7 @@ def create_app(data_dir=None):
         return path
 
     def admin_signed_in():
-        return bool(app.config["ADMIN_PASSWORD_HASH"]) and session.get("admin") == app.config["ADMIN_USERNAME"]
+        return not app.config["ADMIN_PASSWORD_HASH"] or session.get("admin") == app.config["ADMIN_USERNAME"]
 
     def valid_csrf(token):
         expected = session.get("csrf")
@@ -352,7 +354,7 @@ def create_app(data_dir=None):
     @app.route("/admin/login", methods=["GET", "POST"])
     def admin_login():
         password_hash = app.config["ADMIN_PASSWORD_HASH"]
-        if not app.secret_key or not password_hash:
+        if password_hash and not app.secret_key:
             return render_template("login.html", error="Administrator sign-in has not been configured."), 503
         destination = request.args.get("next")
         if destination not in {"home", "coverage"}:
@@ -418,7 +420,8 @@ def create_app(data_dir=None):
         contest_id = request.args.get("contest", "")
         if ID_PATTERN.fullmatch(contest_id):
             return redirect(url_for("contest_page", contest_id=contest_id), code=303)
-        return render_template("index.html", regions=REGIONS, can_manage=True, csrf_token=session["csrf"])
+        return render_template("index.html", regions=REGIONS, can_manage=True,
+                               csrf_token=session.setdefault("csrf", token_urlsafe(32)))
 
     @app.get("/admin/coverage")
     def coverage():
