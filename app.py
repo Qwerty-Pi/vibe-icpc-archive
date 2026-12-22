@@ -189,6 +189,7 @@ def create_app(data_dir=None):
         db.execute("""CREATE TABLE IF NOT EXISTS contest_renames (
             source_id TEXT PRIMARY KEY, current_id TEXT NOT NULL UNIQUE
         )""")
+        db.execute("CREATE TABLE IF NOT EXISTS deleted_contests (id TEXT PRIMARY KEY)")
         for row in db.execute("SELECT DISTINCT region FROM contests").fetchall():
             key = level_key(row["region"])
             if key != row["region"]:
@@ -245,8 +246,12 @@ def create_app(data_dir=None):
             return
         with database(write=True) as db:
             existing = {row[0] for row in db.execute("SELECT id FROM contests UNION SELECT current_id FROM contest_renames")}
+            deleted = deleted_contest_ids(db)
+            existing.update(deleted)
             for relative, path, inferred in pending:
                 if not db.execute("INSERT OR IGNORE INTO imported VALUES (?)", (relative,)).rowcount:
+                    continue
+                if inferred["id"] in deleted or path.stem in deleted:
                     continue
                 if (relative.startswith("mirrors/") or (
                     relative.startswith("statement/") and re.fullmatch(r"bapc(?:-prelims)?-\d{4}", inferred["id"])
@@ -267,6 +272,12 @@ def create_app(data_dir=None):
 
     def contest_renames(db):
         return dict(db.execute("SELECT source_id, current_id FROM contest_renames"))
+
+    def deleted_contest_ids(db):
+        return {row[0] for row in db.execute("SELECT id FROM deleted_contests")}
+
+    def contest_deleted(db, contest_id):
+        return db.execute("SELECT 1 FROM deleted_contests WHERE id = ?", (contest_id,)).fetchone() is not None
 
     def get_contest(db, contest_id):
         row = db.execute("SELECT * FROM contests WHERE id = ?", (source_contest_id(db, contest_id),)).fetchone()
@@ -429,6 +440,9 @@ def create_app(data_dir=None):
     def statement_pdf(contest_id):
         if not ID_PATTERN.fullmatch(contest_id):
             abort(404)
+        with database() as db:
+            if contest_deleted(db, contest_id):
+                abort(404)
         path = next(saved_files(data, STATEMENT_DIRECTORIES, f"{contest_id}.pdf"), None)
         if path is None:
             abort(404)
@@ -441,6 +455,9 @@ def create_app(data_dir=None):
     def tutorial_pdf(contest_id):
         if not ID_PATTERN.fullmatch(contest_id):
             abort(404)
+        with database() as db:
+            if contest_deleted(db, contest_id):
+                abort(404)
         path = next(saved_files(data, TUTORIAL_DIRECTORIES, f"{contest_id}.pdf"), None)
         if path is None:
             abort(404)
@@ -466,10 +483,12 @@ def create_app(data_dir=None):
                      if (data / row["path"]).is_file() and not is_tutorial_path(data / row["path"])]
             overrides = metadata_overrides(db)
             renames = contest_renames(db)
+            deleted = deleted_contest_ids(db)
         hidden_ids = {alias for row in catalog["contests"] for alias in row.get("document_aliases", ())}
-        rows = coverage_rows(catalog["contests"], [row for row in local if row["id"] not in hidden_ids])
-        saved = statement_pdf_ids(data)
-        tutorials = tutorial_pdf_ids(data)
+        editions = [row for row in catalog["contests"] if row["id"] not in deleted]
+        rows = coverage_rows(editions, [row for row in local if row["id"] not in hidden_ids | deleted])
+        saved = statement_pdf_ids(data) - deleted
+        tutorials = tutorial_pdf_ids(data) - deleted
         for row in rows:
             apply_metadata(row, overrides)
             source_id = row["id"]
@@ -496,9 +515,11 @@ def create_app(data_dir=None):
                      if (data / row["path"]).is_file() and not is_tutorial_path(data / row["path"])]
             overrides = metadata_overrides(db)
             renames = contest_renames(db)
-        statements = statement_pdf_ids(data)
-        tutorials = tutorial_pdf_ids(data)
-        editions = catalog["contests"]
+            deleted = deleted_contest_ids(db)
+        local = [row for row in local if row["id"] not in deleted]
+        statements = statement_pdf_ids(data) - deleted
+        tutorials = tutorial_pdf_ids(data) - deleted
+        editions = [row for row in catalog["contests"] if row["id"] not in deleted]
         entries = {row["id"]: row for row in catalog_entries(editions, local)}
         catalog_ids = {row["id"] for row in editions}
         document_aliases = {row["id"]: row.get("document_aliases", ()) for row in editions}
@@ -591,10 +612,6 @@ def create_app(data_dir=None):
 
     @app.get("/contests/<contest_id>")
     def contest_page(contest_id):
-        with database() as db:
-            renamed = contest_renames(db).get(contest_id)
-        if renamed:
-            return redirect(url_for("contest_page", contest_id=renamed))
         entry, statement, problems = contest_documents(contest_id)
         return render_template("contest.html", contest=entry, statement=statement,
                                problems=problems, level_labels=LEVEL_LABELS)
@@ -603,10 +620,6 @@ def create_app(data_dir=None):
     def problem_page(contest_id, label):
         if not re.fullmatch(r"[A-Z]", label):
             abort(404)
-        with database() as db:
-            renamed = contest_renames(db).get(contest_id)
-        if renamed:
-            return redirect(url_for("problem_page", contest_id=renamed, label=label))
         entry, statement, problems = contest_documents(contest_id)
         problem = next((problem for problem in problems if problem[0] == label), None)
         if problem is None:
@@ -640,6 +653,7 @@ def create_app(data_dir=None):
         sync_directory()
         with database() as db:
             existing = {row[0] for row in db.execute("SELECT id FROM contests UNION SELECT current_id FROM contest_renames")}
+            existing.update(deleted_contest_ids(db))
         results = []
         for upload in files:
             try:
@@ -669,7 +683,7 @@ def create_app(data_dir=None):
             with database(write=True) as db:
                 for fields, upload in zip(ids, files):
                     contest_id = fields[0]
-                    if db.execute("SELECT id FROM contests WHERE id = ? UNION "
+                    if contest_deleted(db, contest_id) or db.execute("SELECT id FROM contests WHERE id = ? UNION "
                                   "SELECT current_id FROM contest_renames WHERE current_id = ?",
                                   (contest_id, contest_id)).fetchone():
                         raise Invalid(f'The ID "{contest_id}" is already in use.')
@@ -705,6 +719,8 @@ def create_app(data_dir=None):
         try:
             with database(write=True) as db:
                 source_id = source_contest_id(db, contest_id)
+                if contest_deleted(db, source_id):
+                    abort(404)
                 catalog_row = editions.get(aliases.get(source_id, source_id))
                 current = db.execute("SELECT * FROM contests WHERE id = ?", (source_id,)).fetchone()
                 if current is None and catalog_row is None:
@@ -717,7 +733,8 @@ def create_app(data_dir=None):
                         "SELECT current_id FROM contest_renames WHERE current_id = ?",
                         (new_id, new_id),
                     ).fetchone()
-                    if new_id != source_id and (new_id in editions or new_id in aliases or in_database):
+                    if new_id != source_id and (new_id in editions or new_id in aliases or in_database
+                                                or contest_deleted(db, new_id)):
                         raise Invalid(f'The ID "{new_id}" is already in use.')
                     candidates = set()
                     for old_id in {contest_id, aliases.get(source_id, source_id)}:
@@ -814,13 +831,31 @@ def create_app(data_dir=None):
 
     @app.delete("/admin/api/contests/<contest_id>")
     def delete(contest_id):
+        editions = {row["id"]: row for row in read_json(data, CATALOG_FILE, {})["contests"]}
+        open_sources = {alias: key for key, alias in OPEN_ALIASES.items() if key in editions}
         with database(write=True) as db:
-            if source_contest_id(db, contest_id) != contest_id:
-                raise Invalid("Renamed catalog contests cannot be deleted here.")
-            row = get_contest(db, contest_id)
-            db.execute("DELETE FROM contests WHERE id = ?", (contest_id,))
-            db.execute("DELETE FROM contest_metadata WHERE id = ?", (contest_id,))
-        remove_managed(row["path"])
+            source_id = source_contest_id(db, contest_id)
+            catalog_id = open_sources.get(source_id, source_id)
+            if contest_deleted(db, source_id):
+                abort(404)
+            edition = editions.get(catalog_id)
+            if edition is None:
+                get_contest(db, contest_id)
+            related = {contest_id, source_id, catalog_id}
+            if edition:
+                related.update(edition.get("document_aliases", ()))
+                if alias := OPEN_ALIASES.get(catalog_id):
+                    related.add(alias)
+            related.update(display for source, display in contest_renames(db).items() if source in related)
+            paths = []
+            for key in related:
+                db.execute("INSERT OR IGNORE INTO deleted_contests VALUES (?)", (key,))
+                paths.extend(row[0] for row in db.execute("SELECT path FROM contests WHERE id = ?", (key,)))
+                db.execute("DELETE FROM contests WHERE id = ?", (key,))
+                db.execute("DELETE FROM contest_metadata WHERE id = ?", (key,))
+                db.execute("DELETE FROM contest_renames WHERE source_id = ?", (key,))
+        for path in paths:
+            remove_managed(path)
         return "", 204
 
     return app

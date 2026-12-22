@@ -161,6 +161,35 @@ class ArchiveTests(unittest.TestCase):
             self.assertIn("no-store", response.headers["Cache-Control"])
             self.assertEqual(response.data, self.pdf)
 
+    def test_imported_contest_can_be_deleted_after_renaming(self):
+        edition = {
+            "id": "imported-2025", "title": "Imported contest", "year": 2025,
+            "area": "Asia East", "region": "regional", "existence": "Documented",
+            "pdf_status": "PDF not found",
+        }
+        catalogue = self.data / ".contest-catalogue.json"
+        catalogue.write_text(json.dumps({"contests": [edition], "series": []}), encoding="utf-8")
+        statements = self.data / "statement"
+        statements.mkdir()
+        (statements / "imported-2025.pdf").write_bytes(self.pdf)
+        self.sign_in()
+        renamed = self.client.patch("/admin/api/contests/imported-2025", headers=self.write_headers, data={
+            "id": "new-id-2025", "title": edition["title"], "year": "2025", "region": "regional",
+        })
+        self.assertEqual(renamed.status_code, 200)
+        self.assertEqual(self.client.delete("/admin/api/contests/new-id-2025",
+                                            headers=self.write_headers).status_code, 204)
+
+        # A refreshed catalogue still contains the contest upstream.
+        self.client = self.make_client()
+        self.sign_in()
+        for path in ("/api/contests", "/admin/api/contests"):
+            self.assertEqual(self.client.get(path).json, [])
+        self.assertEqual(self.client.get("/admin/api/coverage").json["rows"], [])
+        for contest_id in ("imported-2025", "new-id-2025"):
+            self.assertEqual(self.client.get(f"/contests/{contest_id}").status_code, 404)
+            self.assertEqual(self.client.get(f"/admin/statements/{contest_id}").status_code, 404)
+
     def test_imported_metadata_can_be_edited_without_a_pdf(self):
         fixture = {"contests": [{
             "id": "imported-2025", "title": "Published title", "official_title": "Published title",

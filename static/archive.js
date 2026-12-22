@@ -147,9 +147,7 @@ function contestMenu(contest) {
   if (hasStatement(contest) && !contest.pdf_url) {
     menu.append(link("Download PDF", "", pdfURL(contest) + "?download=1"));
   }
-  if (contest.filename && !contest.catalog_record) {
-    menu.append(button("Delete contest", "danger", open(deleteContest)));
-  }
+  menu.append(button("Delete contest", "danger", open(deleteContest)));
   tools.append(summary, menu);
   return tools;
 }
