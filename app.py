@@ -497,6 +497,7 @@ def create_app(data_dir=None):
                     key: row.get(key) for key in ("id", "title", "year", "region", "area", "source", "pdf_url")
                 }
         published = official_title_evidence(data)
+        statement_sources = read_json(data, ".statement-research-sources.json", {})
         for contest_id, entry in entries.items():
             display_id = renames.get(contest_id, contest_id)
             if contest_id in published and not entry.get("sample"):
@@ -509,6 +510,8 @@ def create_app(data_dir=None):
             statement_id = saved_document_id(display_id, contest_id, aliases, statements)
             tutorial_id = saved_document_id(display_id, contest_id, aliases, tutorials)
             if statement_id:
+                if contest_id in statement_sources:
+                    entry["source_pdf_url"] = statement_sources[contest_id]
                 entry["statement_url"] = url_for("statement_pdf", contest_id=statement_id)
             if tutorial_id:
                 if not statement_id and not entry.get("filename") and any(
