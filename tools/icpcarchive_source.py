@@ -194,31 +194,55 @@ def edition_link(url, label):
     return bool(re.search(r"/[^/]*(?:19|20)\d{2}[^/]*/(?:problems/)?index\.html$", path, re.I))
 
 
+def edition_index(root):
+    """Follow child indexes, including European subregional series."""
+    pending = [(BASE, "ICPC Archives", root)]
+    visited = {BASE, urljoin(BASE, "index.html")}
+    editions = []
+    while pending:
+        parent, series, links = pending.pop(0)
+        directory = urlsplit(parent).path.rsplit("/", 1)[0] + "/"
+        for url, label in links:
+            parsed = urlsplit(url)
+            if parsed.netloc != urlsplit(BASE).netloc or url in visited or not parsed.path.startswith(directory):
+                continue
+            if edition_link(url, label):
+                visited.add(url)
+                match = YEAR.search(parsed.path)
+                editions.append((url, f"{series} {label}", int(match[0])))
+            elif parsed.path.endswith("/index.html") and len(visited) < 1600:
+                visited.add(url)
+                pending.append((url, label, page(url)))
+    return editions
+
+
 def discover(contests, log=lambda _message: None, missing=None, outcomes=None):
     """Find PDF sources for known editions, or fill the missing-edition mapping."""
     root = page(BASE)
     if not root:
         raise RuntimeError("Could not read the ICPC Archives index.")
-    categories = [(url, label) for url, label in root
-                  if urlsplit(url).netloc == urlsplit(BASE).netloc and url.lower().endswith(".html")]
-    editions = []
-    visited = set()
-    for category_url, category_name in categories:
-        if category_url in visited:
-            continue
-        visited.add(category_url)
-        for url, label in page(category_url):
-            match = YEAR.search(url + " " + label)
-            if match and (edition_link(url, label) if missing is not None else urlsplit(url).netloc == urlsplit(BASE).netloc):
-                editions.append((url, f"{category_name} {label}", int(match[0])))
-            elif (urlsplit(url).netloc == urlsplit(BASE).netloc and url.lower().endswith(".html")
-                  and url not in visited and len(visited) < 100):
-                visited.add(url)
-                for nested, nested_label in page(url):
-                    nested_match = YEAR.search(nested + " " + nested_label)
-                    if nested_match and (edition_link(nested, nested_label) if missing is not None
-                                         else urlsplit(nested).netloc == urlsplit(BASE).netloc):
-                        editions.append((nested, f"{category_name} {nested_label}", int(nested_match[0])))
+    if missing is not None:
+        editions = edition_index(root)
+    else:
+        categories = [(url, label) for url, label in root
+                      if urlsplit(url).netloc == urlsplit(BASE).netloc and url.lower().endswith(".html")]
+        editions = []
+        visited = set()
+        for category_url, category_name in categories:
+            if category_url in visited:
+                continue
+            visited.add(category_url)
+            for url, label in page(category_url):
+                match = YEAR.search(url + " " + label)
+                if match and urlsplit(url).netloc == urlsplit(BASE).netloc:
+                    editions.append((url, f"{category_name} {label}", int(match[0])))
+                elif (urlsplit(url).netloc == urlsplit(BASE).netloc and url.lower().endswith(".html")
+                      and url not in visited and len(visited) < 100):
+                    visited.add(url)
+                    for nested, nested_label in page(url):
+                        nested_match = YEAR.search(nested + " " + nested_label)
+                        if nested_match and urlsplit(nested).netloc == urlsplit(BASE).netloc:
+                            editions.append((nested, f"{category_name} {nested_label}", int(nested_match[0])))
 
     by_year = defaultdict(list)
     for contest in contests:

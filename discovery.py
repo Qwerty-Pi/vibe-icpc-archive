@@ -80,13 +80,20 @@ def canonical_series_id(url, year):
         return f"xian-{year}"
     if path.startswith("/icpc-world-finals/"):
         return f"wf-{year}"
+    for folder, series in {
+        "benelux-algorithm-programming-contest": "bapc",
+        "german-collegiate-programming-contest": "gcpc",
+        "nordic-collegiate-programming-contest": "nordic",
+    }.items():
+        if f"/{folder}/" in path:
+            return f"{series}-{year}"
     for section, series in {
         "central-europe": "cerc",
         "northwestern-europe": "nwerc",
         "southeastern-europe": "seerc",
         "southwestern-europe": "swerc",
     }.items():
-        if path.startswith(f"/europe/{section}/"):
+        if re.match(rf"^/europe/{section}/[^/]*(?:19|20)\d{{2}}[^/]*/", path):
             return f"{series}-{year}"
     return None
 
