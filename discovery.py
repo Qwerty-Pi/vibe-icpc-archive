@@ -76,6 +76,8 @@ def ec_online_key(title, year):
 
 def canonical_series_id(url, year):
     path = unquote(urlsplit(url).path).casefold()
+    if path.startswith("/northern-eurasia/icpc-northern-eurasia-finals/") and "2020" in path and "onsite" in path:
+        return "nerc-2020"
     if path.startswith("/asia-east-continent/xi-an/"):
         return f"xian-{year}"
     if path.startswith("/icpc-world-finals/"):

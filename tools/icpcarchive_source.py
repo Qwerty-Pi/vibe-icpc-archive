@@ -92,22 +92,19 @@ def edition_name(headings):
 
 
 def problem_groups(links):
-    """Return each problem's page or direct PDF in letter order."""
+    """Return each problem's page or direct PDF in the source problem order."""
     problems = defaultdict(list)
     for url, _ in links:
         path = unquote(urlsplit(url).path)
         if urlsplit(url).netloc != urlsplit(BASE).netloc:
             continue
-        match = re.search(r"/problems/([A-Z])(?:[ ._-][^/]*)?\.(?:html|pdf)$", path)
+        match = re.search(r"/problems/([A-Z]|\d+)(?:[ ._-][^/]*)?\.(?:html|pdf)$", path)
         if match and not SKIP.search(path):
             letter = match[1]
             problems[letter].append(url)
-    if not problems:
-        return {}
-    letters = sorted(problems)
-    if letters != [chr(code) for code in range(ord("A"), ord(letters[-1]) + 1)]:
-        return {}
-    return {letter: list(dict.fromkeys(problems[letter])) for letter in letters}
+    # The edition index is authoritative. Some contests skip a letter or use numbers.
+    order = sorted(problems, key=lambda key: (0, int(key)) if key.isdigit() else (1, key))
+    return {key: list(dict.fromkeys(problems[key])) for key in order}
 
 
 def problem_pdf_links(problem_urls):
