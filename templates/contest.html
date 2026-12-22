@@ -41,6 +41,18 @@
         {% if contest.tutorial_url %}<a class="button secondary" href="{{ contest.tutorial_url }}">Download tutorial</a>{% endif %}
       </div>
     </article>
+    <section class="coverage-panel" aria-labelledby="problems-title">
+      <h2 id="problems-title">Problems</h2>
+      {% if problems %}
+        <ol class="contest-problems">
+          {% for label, title, page in problems %}
+            <li><a class="pdf-link" href="{{ url_for('problem_page', contest_id=contest.id, label=label) }}" target="_blank" rel="noopener">Problem {{ label }}{% if title %} · {{ title }}{% endif %}</a></li>
+          {% endfor %}
+        </ol>
+      {% else %}
+        <p>No individual problems could be indexed from the archived statement.</p>
+      {% endif %}
+    </section>
   </main>
 </body>
 </html>

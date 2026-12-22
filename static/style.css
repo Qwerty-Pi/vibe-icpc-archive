@@ -182,3 +182,7 @@ dialog::backdrop{background:#28231ed0}
 .contest-detail{max-width:880px;padding-block:32px 56px}
 .contest-detail h1{font-size:clamp(28px,5vw,48px);line-height:1.15;margin:0 0 24px;overflow-wrap:anywhere}
 .contest-downloads{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:24px}
+
+.contest-problems { list-style: none; padding: 0; margin: 0; }
+.contest-problems a { display: block; padding-block: .5rem; }
+.problem-statement { display: block; width: 100%; min-height: 70vh; margin-top: 1rem; border: 0; }

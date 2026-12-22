@@ -14,6 +14,7 @@ from uuid import uuid4
 
 from flask import Flask, abort, jsonify, redirect, render_template, request, send_file, session, url_for
 from pypdf import PdfReader
+from problem_index import problem_index
 from werkzeug.security import check_password_hash
 
 from discovery import (
@@ -320,8 +321,9 @@ def create_app(data_dir=None):
         if not admin_signed_in():
             if is_api or request.path.startswith("/api/"):
                 return jsonify(error="Sign in to access the archive."), 401
-            if request.endpoint == "contest_page":
-                return redirect(url_for("admin_login", contest=request.view_args["contest_id"]), code=303)
+            if request.endpoint in {"contest_page", "problem_page"}:
+                return redirect(url_for("admin_login", contest=request.view_args["contest_id"],
+                                        problem=request.view_args.get("label")), code=303)
             destination = request.endpoint if request.endpoint in {"coverage", "home"} else None
             return redirect(url_for("admin_login", next=destination), code=303)
         if is_api and request.method in {"POST", "PATCH", "DELETE"}:
@@ -346,10 +348,16 @@ def create_app(data_dir=None):
             destination = "admin"
         contest_id = request.args.get("contest", "")
         contest_id = contest_id if ID_PATTERN.fullmatch(contest_id) else None
-        destination_url = url_for("contest_page", contest_id=contest_id) if contest_id else url_for(destination)
+        label = request.args.get("problem", "")
+        label = label if re.fullmatch(r"[A-Z]", label) else None
+        destination_url = url_for(destination)
+        if contest_id:
+            destination_url = (url_for("problem_page", contest_id=contest_id, label=label) if label
+                               else url_for("contest_page", contest_id=contest_id))
         if admin_signed_in():
             return redirect(destination_url, code=303)
-        login_url = url_for("admin_login", next=destination if destination != "admin" else None, contest=contest_id)
+        login_url = url_for("admin_login", next=destination if destination != "admin" else None,
+                            contest=contest_id, problem=label if contest_id else None)
         if request.method == "POST":
             request.max_content_length = 8192
             if not valid_csrf(request.form.get("csrf")):
@@ -510,6 +518,7 @@ def create_app(data_dir=None):
                     if alias_id in statements or display_id in statements:
                         key = alias_id if alias_id in statements else display_id
                         entries[alias]["statement_url"] = url_for("statement_pdf", contest_id=key)
+                        entries[alias]["statement_id"] = key
                     if alias_id in tutorials or display_id in tutorials:
                         key = alias_id if alias_id in tutorials else display_id
                         entries[alias]["tutorial_url"] = url_for("tutorial_pdf", contest_id=key)
@@ -536,6 +545,7 @@ def create_app(data_dir=None):
                 if contest_id in statement_sources:
                     entry["source_pdf_url"] = statement_sources[contest_id]
                 entry["statement_url"] = url_for("statement_pdf", contest_id=statement_id)
+                entry["statement_id"] = statement_id
             if tutorial_id:
                 if not statement_id and not entry.get("filename") and any(
                     saved_files(data, TUTORIAL_DIRECTORIES, f"{tutorial_id}.reclassified")
@@ -544,6 +554,7 @@ def create_app(data_dir=None):
                 entry["tutorial_url"] = url_for("tutorial_pdf", contest_id=tutorial_id)
             if overrides.get(contest_id, {}).get("prefer_upload") and entry.get("filename"):
                 entry.pop("statement_url", None)
+                entry.pop("statement_id", None)
             apply_metadata(entry, overrides)
             entry["id"] = display_id
             if include_all:
@@ -558,17 +569,43 @@ def create_app(data_dir=None):
     def admin_contests():
         return jsonify(archive_entries(include_all=True))
 
-    @app.get("/contests/<contest_id>")
-    def contest_page(contest_id):
+    def contest_documents(contest_id):
         if not ID_PATTERN.fullmatch(contest_id):
             abort(404)
         entry = next((row for row in archive_entries(include_all=True) if row["id"] == contest_id), None)
         if not entry:
             abort(404)
-        statement = entry.get("statement_url") or entry.get("pdf_url")
-        if not statement and entry.get("filename"):
+        path = None
+        statement = entry.get("statement_url")
+        if statement:
+            path = next(saved_files(data, STATEMENT_DIRECTORIES, f"{entry['statement_id']}.pdf"), None)
+        elif entry.get("filename"):
+            with database() as db:
+                path = data / get_contest(db, contest_id)["path"]
+            if path.resolve() != path:
+                path = None
             statement = url_for("pdf", contest_id=contest_id)
-        return render_template("contest.html", contest=entry, statement=statement, level_labels=LEVEL_LABELS)
+        else:
+            statement = entry.get("pdf_url")
+        return entry, statement, problem_index(path) if path else ()
+
+    @app.get("/contests/<contest_id>")
+    def contest_page(contest_id):
+        entry, statement, problems = contest_documents(contest_id)
+        return render_template("contest.html", contest=entry, statement=statement,
+                               problems=problems, level_labels=LEVEL_LABELS)
+
+    @app.get("/contests/<contest_id>/problems/<label>")
+    def problem_page(contest_id, label):
+        if not re.fullmatch(r"[A-Z]", label):
+            abort(404)
+        entry, statement, problems = contest_documents(contest_id)
+        problem = next((problem for problem in problems if problem[0] == label), None)
+        if problem is None:
+            abort(404)
+        _, title, page = problem
+        return render_template("problem.html", contest=entry, label=label, title=title,
+                               statement=f"{statement}#page={page}", page=page)
 
     @app.get("/api/contests/<contest_id>")
     def contest(contest_id):
