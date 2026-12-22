@@ -4,6 +4,7 @@ import json
 import re
 from collections import Counter
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 ARCHIVES_FILE = ".icpcarchives-editions.json"
 CATALOG_FILE = ".contest-catalogue.json"
@@ -73,6 +74,23 @@ def ec_online_key(title, year):
     return None
 
 
+def canonical_series_id(url, year):
+    path = unquote(urlsplit(url).path).casefold()
+    if path.startswith("/asia-east-continent/xi-an/"):
+        return f"xian-{year}"
+    if path.startswith("/icpc-world-finals/"):
+        return f"wf-{year}"
+    for section, series in {
+        "central-europe": "cerc",
+        "northwestern-europe": "nwerc",
+        "southeastern-europe": "seerc",
+        "southwestern-europe": "swerc",
+    }.items():
+        if path.startswith(f"/europe/{section}/"):
+            return f"{series}-{year}"
+    return None
+
+
 def read_json(data, name, default):
     try:
         result = json.loads((data / name).read_text(encoding="utf-8"))
@@ -86,11 +104,13 @@ def read_json(data, name, default):
     contests = result["contests"]
     existing = {row["id"]: row for row in contests}
     for key, row in extra.items():
-        canonical = ec_online_key(row["title"], row.get("year"))
+        online = ec_online_key(row["title"], row.get("year"))
+        canonical = online or canonical_series_id(row.get("source", ""), row.get("year"))
         if canonical in existing and canonical != key:
             primary = existing[canonical]
             primary.setdefault("document_aliases", []).append(key)
-            primary["region"] = "subregional"
+            if online:
+                primary["region"] = "subregional"
             if row.get("pdf_url") and not primary.get("pdf_url"):
                 primary.update(pdf_url=row["pdf_url"], pdf_status=row["pdf_status"])
         elif key in existing:

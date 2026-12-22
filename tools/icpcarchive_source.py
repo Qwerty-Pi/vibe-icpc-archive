@@ -7,7 +7,7 @@ import re
 from urllib.parse import unquote, urljoin, urlsplit
 
 from import_contests import VALID_ID, public_request, web_url
-from discovery import area_label
+from discovery import area_label, canonical_series_id, ec_online_key
 
 BASE = "https://icpcarchive.github.io/"
 YEAR = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
@@ -194,21 +194,6 @@ def edition_link(url, label):
     return bool(re.search(r"/[^/]*(?:19|20)\d{2}[^/]*/(?:problems/)?index\.html$", path, re.I))
 
 
-def canonical_series_id(url, year):
-    path = unquote(urlsplit(url).path).casefold()
-    if path.startswith("/icpc-world-finals/"):
-        return f"wf-{year}"
-    for section, series in {
-        "central-europe": "cerc",
-        "northwestern-europe": "nwerc",
-        "southeastern-europe": "seerc",
-        "southwestern-europe": "swerc",
-    }.items():
-        if path.startswith(f"/europe/{section}/"):
-            return f"{series}-{year}"
-    return None
-
-
 def discover(contests, log=lambda _message: None, missing=None, outcomes=None):
     """Find PDF sources for known editions, or fill the missing-edition mapping."""
     root = page(BASE)
@@ -266,7 +251,7 @@ def discover(contests, log=lambda _message: None, missing=None, outcomes=None):
         matched = candidates and candidates[0][0] >= threshold
         direct = None
         if missing is not None:
-            direct = by_id.get(canonical_series_id(url, year)) or by_source.get(url)
+            direct = by_id.get(ec_online_key(label, year) or canonical_series_id(url, year)) or by_source.get(url)
         if not direct and matched and len(candidates) > 1 and candidates[0][0] - candidates[1][0] < 0.07:
             outcomes[url] = {"title": label, "status": "ambiguous match"}
             continue
