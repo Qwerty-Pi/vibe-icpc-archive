@@ -104,15 +104,18 @@ def inspect_pdf(stream, filename):
         title, source = metadata, "PDF metadata"
 
     year = YEAR_PATTERN.search(f"{title} {filename_title} {cover[:600]}")
-    if re.search(r"world finals", title, re.I):
-        region = "world-finals"
-    elif re.search(r"practice|training", title, re.I):
+    cover_heading = " ".join(line for line in lines[:8] if line)
+    level_evidence = f"{title} {cover_heading}"
+    if re.search(r"\b(?:practice contest|practice problem set|training contest|warm[- ]?up contest)\b",
+                 title, re.I):
         region = "practice"
-    elif re.search(r"regional finals|championship", title, re.I):
+    elif re.search(r"\bworld (?:finals|championship)\b", level_evidence, re.I):
+        region = "world-finals"
+    elif re.search(r"\b(?:regional finals|championship)\b", level_evidence, re.I):
         region = "regional-finals"
-    elif re.search(r"subregional", title, re.I):
+    elif re.search(r"\b(?:subregional|preliminar(?:y|ies)|qualifier)\b", level_evidence, re.I):
         region = "subregional"
-    elif re.search(r"regional|qualifier", title, re.I):
+    elif re.search(r"\bregional(?: contest| programming contest)?\b", level_evidence, re.I):
         region = "regional"
     else:
         region = "practice"
@@ -217,8 +220,12 @@ def create_app(data_dir=None):
         with database() as db:
             known = {row[0] for row in db.execute("SELECT path FROM imported")}
         pending = []
+        named_statements = {r["id"] for r in read_json(data, CATALOG_FILE, {})["contests"]}
+        named_statements.update(alias for key, alias in OPEN_ALIASES.items() if key in named_statements)
+        with database() as db:
+            named_statements.update(display for key, display in contest_renames(db).items() if key in named_statements)
         for relative, path in sorted(candidates):
-            if relative in known:
+            if relative in known or (path.parent == data / "statement" and path.stem in named_statements):
                 continue
             try:
                 with path.open("rb") as stream:
@@ -448,7 +455,7 @@ def create_app(data_dir=None):
             apply_metadata(row, overrides)
             source_id = row["id"]
             row["id"] = renames.get(source_id, renames.get(row.get("local_id"), source_id))
-            aliases = row.get("document_aliases", ())
+            aliases = (*row.get("document_aliases", ()), OPEN_ALIASES.get(source_id))
             if key := saved_document_id(row["id"], source_id, aliases, saved):
                 row.update(private_copy=True, statement_id=key)
             if key := saved_document_id(row["id"], source_id, aliases, tutorials):
@@ -483,7 +490,7 @@ def create_app(data_dir=None):
         for row in editions:
             contest_id = row["id"]
             display_id = renames.get(contest_id, contest_id)
-            aliases = document_aliases[contest_id]
+            aliases = (*document_aliases[contest_id], OPEN_ALIASES.get(contest_id))
             if (include_all or saved_document_id(display_id, contest_id, aliases, statements)
                     or saved_document_id(display_id, contest_id, aliases, tutorials)):
                 alias = OPEN_ALIASES.get(contest_id)
@@ -511,7 +518,7 @@ def create_app(data_dir=None):
                 entry["source_pdf_url"] = entry["pdf_url"]
             elif entry.get("attribution"):
                 entry["source_pdf_url"] = entry["attribution"]["url"]
-            aliases = document_aliases.get(contest_id, ())
+            aliases = (*document_aliases.get(contest_id, ()), OPEN_ALIASES.get(contest_id))
             statement_id = saved_document_id(display_id, contest_id, aliases, statements)
             tutorial_id = saved_document_id(display_id, contest_id, aliases, tutorials)
             if statement_id:
