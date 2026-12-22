@@ -1,0 +1,15 @@
+{
+  "aec-2016": {
+    "gym": "101194",
+    "statement": ["https://codeforces.com/gym/101194/attachments/download/5009/20162017-acmicpc-china-final-en.pdf"]
+  },
+  "kunming-2024": {
+    "gym": "105588",
+    "statement": ["https://codeforces.com/gym/105588/attachments/download/28813/1-statement-english.pdf"],
+    "tutorial": ["https://codeforces.com/gym/105588/attachments/download/28803/tutorial.pdf"]
+  },
+  "mudanjiang-2014": {
+    "gym": "100554",
+    "statement": ["https://codeforces.com/gym/100554/attachments/download/2916/20142015-acmicpc-asia-mudanjiang-regional-contest-en.pdf"]
+  }
+}

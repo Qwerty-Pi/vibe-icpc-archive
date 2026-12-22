@@ -10,6 +10,7 @@ import re
 import shutil
 import sqlite3
 from tempfile import NamedTemporaryFile
+from time import monotonic
 from urllib.error import HTTPError
 from urllib.parse import unquote, urlsplit
 
@@ -41,6 +42,8 @@ def gym_id(url):
 
 
 def title_key(title):
+    title = re.sub(r"\s*\(The \d+(?:st|nd|rd|th) Universal Cup[^()]*\)\s*$", "", title, flags=re.I)
+    title = re.sub(r"\b((?:19|20)\d{2})[-–](?:19|20)\d{2}\b", r"\1", title)
     key = tuple(word for word in re.findall(r"[^\W_]+", title.casefold()) if word not in GENERIC)
     return tuple(sorted(key))
 
@@ -106,12 +109,13 @@ def save_pdf(url, target):
             with NamedTemporaryFile(dir=target.parent, prefix=".codeforces-", delete=False) as output:
                 staged = Path(output.name)
                 size = 0
+                started = monotonic()
                 while chunk := response.read(128 * 1024):
                     if not size and not chunk.lstrip().startswith(b"%PDF-"):
                         return "not a PDF"
                     size += len(chunk)
-                    if size > MAX_BYTES:
-                        return "PDF exceeds size limit"
+                    if size > MAX_BYTES or monotonic() - started > 60:
+                        return "PDF exceeds download limit"
                     output.write(chunk)
         with staged.open("rb") as source:
             pdf = PdfReader(source)
@@ -130,7 +134,8 @@ def save_pdf(url, target):
             staged.unlink(missing_ok=True)
 
 
-def backfill(data, row, key, has_tutorial, gym_index, source_rows):
+def backfill(data, row, key, has_tutorial, gym_index, source_rows, verified):
+    confirmed = verified.get(row["id"], {})
     official_sources = source_rows.get(row["id"], ())
     source_urls = [row.get("problem_source") or "", row.get("source") or ""]
     source_urls.extend(item.get("url", "") for item in official_sources)
@@ -138,7 +143,7 @@ def backfill(data, row, key, has_tutorial, gym_index, source_rows):
     match_title = row["title"]
     if not YEAR.search(match_title):
         match_title += f" {row['year']}"
-    matches = linked or set(gym_index.get(title_key(match_title), ()))
+    matches = {confirmed["gym"]} if confirmed else linked or set(gym_index.get(title_key(match_title), ()))
     info = {"title": row["title"], "gyms": sorted(matches)}
     if len(matches) != 1:
         info["status"] = "ambiguous Gym match" if matches else "no verified Gym match"
@@ -163,7 +168,8 @@ def backfill(data, row, key, has_tutorial, gym_index, source_rows):
             continue
         target = data / folder / f"{key}.pdf"
         attempts = {}
-        for url in documents.get(kind, ()):
+        urls = dict.fromkeys([*confirmed.get(kind, ()), *documents.get(kind, ())])
+        for url in urls:
             result = save_pdf(url, target)
             attempts[url] = result
             if result in {"saved", "existing"}:
@@ -188,8 +194,9 @@ def run(data, workers):
                for row in group["contests"]}
     for folder in (".private-pdfs", "tutorial"):
         (data / folder).mkdir(mode=0o700, exist_ok=True)
+    verified = read_json(Path(__file__).resolve().parents[1] / "data", "codeforces-documents.json", {})
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        results = dict(pool.map(lambda job: backfill(data, *job, gyms, sources), rows))
+        results = dict(pool.map(lambda job: backfill(data, *job, gyms, sources, verified), rows))
     write_json(data / REPORT, results)
     print(dict(Counter(value["status"] for value in results.values())))
     print("Page errors:", dict(Counter(row["page_error"] for row in results.values() if "page_error" in row)))
