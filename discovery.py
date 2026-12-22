@@ -127,6 +127,19 @@ def read_json(data, name, default):
                                   if field in row})
         else:
             contests.append(row)
+    edition_aliases = read_json(Path(__file__).resolve().parent / "data", "asia-pacific-edition-aliases.json", {})
+    by_id = {row["id"]: row for row in contests}
+    collapsed = set()
+    for alias, canonical in edition_aliases.items():
+        primary, duplicate = by_id.get(canonical), by_id.get(alias)
+        if not primary or not duplicate:
+            continue
+        primary.setdefault("document_aliases", []).append(alias)
+        if duplicate.get("pdf_url") and not primary.get("pdf_url"):
+            primary.update(pdf_url=duplicate["pdf_url"], pdf_status=duplicate["pdf_status"])
+        collapsed.add(alias)
+    result["contests"] = [row for row in contests if row["id"] not in collapsed]
+
     titles = official_title_evidence(data)
     for section in ("contests", "series"):
         for item in result.get(section, []):
