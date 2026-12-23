@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+   width="256mm"
+   height="256mm"
+   viewBox="0 0 256 256"
+   version="1.1"
+   id="svg5"
+   sodipodi:docname="region-africa-arab.svg"
+   inkscape:version="1.2.2 (b0a8486541, 2022-12-01)"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <sodipodi:namedview
+     id="namedview7"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:document-units="mm"
+     showgrid="false"
+     inkscape:zoom="0.64"
+     inkscape:cx="572.65625"
+     inkscape:cy="443.75"
+     inkscape:window-width="1908"
+     inkscape:window-height="1095"
+     inkscape:window-x="0"
+     inkscape:window-y="0"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="layer1" />
+  <defs
+     id="defs2" />
+  <g
+     inkscape:label="Layer 1"
+     inkscape:groupmode="layer"
+     id="layer1">
+    <path
+       style="stroke:none;stroke-width:0.566912;stroke-dasharray:1.13383, 0.566912"
+       d="M 123.2487,69.039226 H 98.346451 L 84.21274,58.379572 l -12.787643,2.331799 -16.152813,8.327855 -6.057305,8.66097 -3.028652,21.9855 8.076406,15.656354 14.806745,4.6636 h 16.489329 l 6.057305,-1.66558 12.114608,6.99542 2.69214,20.65307 8.0764,21.98553 -6.39382,16.65572 13.12416,15.65636 7.73989,14.32391 11.77809,-2.3318 13.46067,-15.32324 9.42248,-32.31209 5.72079,-6.32916 2.69214,-8.66098 -10.43203,-12.99146 -1.00955,-11.65899 20.19102,-14.99013 9.42247,-10.659634 -17.16237,0.666214 -17.16236,-10.659614 -9.42247,-18.987513 -9.42247,-5.329827 z"
+       id="path1291" />
+    <path
+       style="stroke:none;stroke-width:0.566912;stroke-dasharray:1.13383, 0.566912"
+       d="m 146.13185,68.039883 8.07641,-26.649135 21.8736,1.998685 9.42247,27.981592 7.06686,8.994084 11.44157,1.332457 10.43203,-6.662284 -4.37471,13.324564 -8.07641,4.99672 -11.10506,3.66424 h -11.7781 l -19.18146,-10.99276 z"
+       id="path1293" />
+  </g>
+</svg>

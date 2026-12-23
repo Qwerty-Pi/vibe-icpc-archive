@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+   width="256mm"
+   height="256mm"
+   viewBox="0 0 256 256"
+   version="1.1"
+   id="svg5"
+   sodipodi:docname="region-asia-west.svg"
+   inkscape:version="1.2.2 (b0a8486541, 2022-12-01)"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <sodipodi:namedview
+     id="namedview7"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:document-units="mm"
+     showgrid="false"
+     inkscape:zoom="0.64"
+     inkscape:cx="572.65625"
+     inkscape:cy="443.75"
+     inkscape:window-width="1908"
+     inkscape:window-height="1095"
+     inkscape:window-x="0"
+     inkscape:window-y="0"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="layer1" />
+  <defs
+     id="defs2" />
+  <g
+     inkscape:label="Layer 1"
+     inkscape:groupmode="layer"
+     id="layer1">
+    <path
+       style="stroke:none;stroke-width:0.512389;stroke-dasharray:1.02478, 0.512389"
+       d="m 117.62102,76.642133 12.12466,4.346522 14.16358,-5.866596 7.58262,22.937522 18.42707,10.269869 16.3881,13.79696 17.87571,-1.68125 14.47884,2.50764 -7.29541,13.35969 -5.79821,7.52149 -9.42098,1.92904 -8.59529,1.58575 -26.06836,9.01327 -17.80201,13.112 -7.87062,13.98631 -3.16901,12.70321 -9.23405,4.78008 -10.85268,-17.95582 -5.28435,-23.06163 L 99.423192,134.28443 83.152433,132.43861 58.925099,122.31211 44.843432,109.0868 35.331005,92.663555 30.633461,70.95065 43.1784,66.588245 c 0,0 -0.389764,7.849063 11.97446,12.878383 4.588141,1.86629 14.413505,7.358165 24.866197,7.062778 10.452692,-0.295387 37.601963,-9.887273 37.601963,-9.887273 z"
+       id="path1054"
+       sodipodi:nodetypes="ccccccccccccccccccccccccccccc" />
+  </g>
+</svg>

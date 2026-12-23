@@ -59,15 +59,33 @@ const LevelLabels = {
     "practice": "Practice"
 };
 
+const RegionIcons = {
+    "africa & arab": "africa-arab",
+    "africa and arab": "africa-arab",
+    "asia east": "asia-east",
+    "asia east continent": "asia-east",
+    "asia pacific": "asia-pacific",
+    "asia west": "asia-west",
+    "europe": "europe",
+    "international": "international",
+    "latin america": "latin-america",
+    "north america": "north-america",
+    "northern eurasia": "northern-eurasia"
+};
+
+function contestBadge(label, filename) {
+    const badge = element("div", "level-badge");
+    const icon = image("level-icon", filename);
+    icon.alt = "";
+    badge.append(icon, element("span", "level-text", label));
+    return badge;
+}
+
 function levelBadge(level) {
     if (!Object.hasOwn(LevelLabels, level)) {
         level = "practice";
     }
-    const badge = element("div", "level-badge");
-    const icon = image("level-icon", `level-icon-${level}.svg`);
-    const label = element("span", "level-text", LevelLabels[level]);
-    badge.append(icon, label);
-    return badge;
+    return contestBadge(LevelLabels[level], `level-icon-${level}.svg`);
 }
 
 function hasStatement(contest) {
@@ -120,7 +138,13 @@ function contestRow(contest) {
   idCell.append(element("span", "", contest.id));
   const levelCell = element("td");
   levelCell.append(levelBadge(contest.region));
-  const areaCell = element("td", "", contest.area || "—");
+  const areaCell = element("td");
+  const areaKey = contest.area?.trim().toLowerCase().replace(/\s+/g, " ");
+  if (Object.hasOwn(RegionIcons, areaKey)) {
+    areaCell.append(contestBadge(contest.area, `region-${RegionIcons[areaKey]}.svg`));
+  } else {
+    areaCell.textContent = contest.area || "—";
+  }
   const pdfCell = element("td");
   if (hasStatement(contest)) pdfCell.append(pdfLink(contest, "pdf-link"));
   if (contest.tutorial_url) {

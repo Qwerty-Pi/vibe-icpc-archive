@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+   width="256mm"
+   height="256mm"
+   viewBox="0 0 256 256"
+   version="1.1"
+   id="svg5"
+   sodipodi:docname="region-latin-america.svg"
+   inkscape:version="1.2.2 (b0a8486541, 2022-12-01)"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <sodipodi:namedview
+     id="namedview7"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:document-units="mm"
+     showgrid="false"
+     inkscape:zoom="0.45254834"
+     inkscape:cx="500.49902"
+     inkscape:cy="450.78057"
+     inkscape:window-width="1908"
+     inkscape:window-height="1095"
+     inkscape:window-x="0"
+     inkscape:window-y="0"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="layer1" />
+  <defs
+     id="defs2" />
+  <g
+     inkscape:label="Layer 1"
+     inkscape:groupmode="layer"
+     id="layer1">
+    <path
+       style="stroke:none;stroke-width:0.50024;stroke-dasharray:1.00048, 0.50024"
+       d="m 128.38726,112.10522 -9.26979,9.92422 -1.79415,8.17289 5.68148,6.42154 8.3727,5.83779 8.37271,5.254 v 8.17288 l -0.59805,16.63767 -0.29902,15.47011 -0.89708,11.09178 2.99025,7.00533 -0.29903,9.63233 9.26978,8.17288 8.97076,0.58379 -3.5883,-9.63233 -2.99025,-13.4269 1.79415,-10.79988 8.07367,-18.389 8.07369,-13.135 14.3532,-11.96745 16.44639,-11.67555 3.5883,-9.34044 -1.1961,-12.84311 -14.35321,-11.09178 -7.47563,-4.670219 -13.1571,-4.378332 -8.07369,-2.335111 -10.16685,-2.043222 -11.961,-0.583779 -7.17662,2.335112 -0.89707,7.005332 -1.49512,6.713439 z"
+       id="path1437" />
+    <path
+       style="stroke:none;stroke-width:0.619429;stroke-dasharray:1.23886, 0.619429"
+       d="m 64.221332,44.235026 31.005859,3.379639 1.781946,13.894069 7.840563,6.759278 13.1864,5.63273 15.68112,-0.375515 4.98945,12.016493 -19.95779,1.502061 L 95.939969,88.545843 66.359667,76.904866 54.598824,63.761826 51.74771,54.373942 49.609375,45.361572 Z"
+       id="path1439" />
+  </g>
+</svg>

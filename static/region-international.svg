@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+   width="256mm"
+   height="256mm"
+   viewBox="0 0 256 256"
+   version="1.1"
+   id="svg5"
+   sodipodi:docname="region-international.svg"
+   inkscape:version="1.2.2 (b0a8486541, 2022-12-01)"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <sodipodi:namedview
+     id="namedview7"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:document-units="mm"
+     showgrid="false"
+     inkscape:zoom="0.64"
+     inkscape:cx="233.59375"
+     inkscape:cy="337.5"
+     inkscape:window-width="1908"
+     inkscape:window-height="1095"
+     inkscape:window-x="0"
+     inkscape:window-y="0"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="layer1" />
+  <defs
+     id="defs2" />
+  <g
+     inkscape:label="Layer 1"
+     inkscape:groupmode="layer"
+     id="layer1">
+    <path
+       style="stroke:none;stroke-width:0.7;stroke-dasharray:1.4, 0.7"
+       id="path1774"
+       sodipodi:type="arc"
+       sodipodi:cx="119.2692"
+       sodipodi:cy="119.47591"
+       sodipodi:rx="72.140297"
+       sodipodi:ry="67.799477"
+       sodipodi:start="0"
+       sodipodi:end="0.042080411"
+       sodipodi:open="true"
+       sodipodi:arc-type="arc"
+       d="m 191.4095,119.47591 a 72.140297,67.799477 0 0 1 -0.0639,2.85218" />
+    <path
+       style="stroke:none;stroke-width:0.7;stroke-dasharray:1.4, 0.7"
+       d="M 108.52872,48.418751 82.070436,54.619923 53.958457,75.703907 40.729291,111.2573 l 3.307292,25.63151 4.547526,29.76563 27.698567,16.53646 45.888624,21.08398 53.33008,-11.57552 19.84375,-15.29622 14.88281,-28.93881 -1.24024,-29.35221 -16.94987,-29.765635 -21.08398,-15.709636 -23.15104,-14.4694 -33.07292,-14.05599 z"
+       id="path1778" />
+  </g>
+</svg>
