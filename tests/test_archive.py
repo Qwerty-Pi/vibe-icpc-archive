@@ -450,10 +450,15 @@ class ArchiveTests(unittest.TestCase):
         self.assertIn(formatting, unescape(self.client.get(url).get_data(as_text=True)))
         prompt = self.client.get("/admin/agent").get_data(as_text=True)
         self.assertIn(formatting, unescape(prompt))
+        interactive = "For interactive samples, lay out the judge input and contestant output as a shared transcript."
+        example = r'{"input":"3\n\n1","output":"\n? 1 2\n"}'
+        self.assertIn(interactive, prompt)
+        self.assertIn(example, unescape(prompt))
         self.assertIn("X-Archive-Agent-Token", prompt)
         self.assertIn('href="/admin/agent/prompt"', prompt)
         queue = self.client.get("/admin/agent?format=json").json
         self.assertIn(formatting, queue["instructions"])
+        self.assertTrue(any(interactive in instruction and example in instruction for instruction in queue["instructions"]))
         self.assertNotIn("Preserve the statement, constraints", " ".join(queue["instructions"]))
 
     def test_agent_prompt_provisions_a_persistent_token_without_configuration(self):

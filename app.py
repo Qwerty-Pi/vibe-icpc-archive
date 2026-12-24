@@ -49,7 +49,13 @@ STATEMENT_SAMPLE_INSTRUCTIONS = (
     'Each item is an object with input and output strings, for example {"input":"4\\n","output":"5\\n"}. '
     'Preserve line breaks and spaces. Use null for a missing side, an empty string for a printed empty block, '
     'and [] when the PDF has no samples. Keep sample I/O blocks and their headings out of statement_html. '
-    'Keep any sample explanations in statement_html.'
+    'Keep any sample explanations in statement_html. '
+    'For interactive samples, lay out the judge input and contestant output as a shared transcript. '
+    'For each transcript row, include an empty line in the column that has no message on that row. '
+    'Preserve leading, interior, and trailing blank lines so the two columns stay aligned. '
+    'For example, a judge line, a contestant query, and a judge reply can be encoded as '
+    r'{"input":"3\n\n1","output":"\n? 1 2\n"}. '
+    'Preserve the printed spacing of ordinary, non-interactive samples.'
 )
 STATEMENT_FIGURE_INSTRUCTIONS = (
     'Embed every diagram or image in its original position in statement_html. '
