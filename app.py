@@ -724,8 +724,9 @@ def create_app(data_dir=None):
                                csrf_token=csrf, next_cursor=next_cursor)
             response.vary.add("Accept")
             return response
-        return render_template("agent.html", instructions=instructions, jobs=jobs,
-                               csrf_token=csrf, next_cursor=next_cursor, limit=limit)
+        return render_template("agent.html", jobs=jobs,
+                               conversion_instructions=AGENT_INSTRUCTIONS, csrf_token=csrf,
+                               next_cursor=next_cursor, limit=limit)
 
     @app.get("/contests/<contest_id>")
     def contest_page(contest_id):

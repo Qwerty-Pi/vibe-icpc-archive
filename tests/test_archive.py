@@ -347,7 +347,10 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(self.client.get("/admin/agent?format=json").status_code, 401)
         self.sign_in()
         page = self.client.get("/admin/agent")
-        self.assertIn(b"Convert a PDF statement to HTML", page.data)
+        self.assertIn(b"Terminal agent prompt", page.data)
+        self.assertIn(b"Copy prompt", page.data)
+        self.assertIn(b"X-Archive-Agent-Token: $ICPC_AGENT_TOKEN", page.data)
+        self.assertIn(b"$ARCHIVE_ORIGIN/admin/agent?format=json", page.data)
         self.assertIn(b"Problem B", page.data)
         queue = self.client.get("/admin/agent", headers={"Accept": "application/json"}).json
         job, = queue["jobs"]

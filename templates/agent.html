@@ -6,6 +6,7 @@
   {% if csrf_token %}<meta name="archive-csrf" content="{{ csrf_token }}">{% endif %}
   <title>Agent jobs · ICPC Archive</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='agent.js') }}" defer></script>
 </head>
 <body>
   <header class="header">
@@ -16,11 +17,29 @@
   </header>
   <main class="frame contest-detail">
     <h1>Agent jobs</h1>
-    <section class="coverage-panel" aria-labelledby="agent-instructions">
-      <h2 id="agent-instructions">Convert a PDF statement to HTML</h2>
-      <ol>
-        {% for instruction in instructions %}<li>{{ instruction }}</li>{% endfor %}
-      </ol>
+    <section class="coverage-panel" aria-labelledby="agent-prompt-title">
+      <h2 id="agent-prompt-title">Terminal agent prompt</h2>
+      <p>Set <code>ICPC_AGENT_TOKEN</code> in the agent terminal’s environment, then paste this prompt into your agent.</p>
+      <textarea id="agent-prompt" class="agent-prompt" rows="10" readonly
+                aria-labelledby="agent-prompt-title" data-origin="{{ request.host_url.rstrip('/') }}">
+Complete one pending ICPC statement transcription and report the contest ID and problem label. Read the agent token from the existing ICPC_AGENT_TOKEN environment variable. If it is unavailable, stop and ask me to set it. Keep the token out of files and output.
+
+Use this archive origin:
+ARCHIVE_ORIGIN='{{ request.host_url.rstrip('/') }}'
+
+Fetch the next job:
+curl --fail-with-body --silent --show-error \
+  -H "X-Archive-Agent-Token: $ICPC_AGENT_TOKEN" \
+  "$ARCHIVE_ORIGIN{{ url_for('agent_jobs', format='json') }}"
+
+If jobs is empty, report that there is no pending work. Otherwise, use the first job. Prefix its pdf_url and update_url with ARCHIVE_ORIGIN. Download its PDF to a temporary file with the same X-Archive-Agent-Token header.
+
+{% for instruction in conversion_instructions %}- {{ instruction }}
+{% endfor %}
+Submit the transcription as statement_html and copy the job’s source_sha256 into the same JSON object. PATCH update_url with Content-Type: application/json and the token header. Treat HTTP 409 as stale work and fetch the current queue. Stop after one successful submission.
+      </textarea>
+      <button type="button" class="button secondary" id="copy-agent-prompt" hidden>Copy prompt</button>
+      <span id="copy-agent-status" role="status"></span>
     </section>
     <section class="coverage-panel" aria-labelledby="agent-pending">
       <h2 id="agent-pending">Pending statements</h2>
