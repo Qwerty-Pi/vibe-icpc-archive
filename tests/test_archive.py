@@ -1,6 +1,7 @@
 import json
 import re
 import shutil
+import sqlite3
 import unittest
 from html import unescape
 from io import BytesIO
@@ -500,23 +501,38 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual([row["contest_id"] for row in next_batch["jobs"]], [other])
         self.assertIsNone(next_batch["next_cursor"])
 
-    def test_admin_can_edit_statement_formatting_instructions(self):
+    def test_admin_can_manage_prompt_gallery_and_select_transcription_prompt(self):
         url = "/admin/agent/prompt"
         self.assertEqual(self.client.get(url).location, "/admin/login?next=edit_agent_prompt")
         self.sign_in()
         self.assertEqual(self.client.get("/admin/prompt").status_code, 404)
         page = self.client.get(url)
+        self.assertIn(b"Prompt gallery", page.data)
         self.assertIn(b"Preserve the statement, constraints", page.data)
 
+        new_url = f"{url}/new"
+        self.assertIn(b"New prompt", self.client.get(new_url).data)
         formatting = "Use <h3> for headings.\n\nPreserve the exact sample whitespace."
-        self.assertEqual(self.client.post(url, data={"formatting": formatting}).status_code, 403)
-        result = self.client.post(url, data={"formatting": formatting, "csrf": self.write_headers["X-Archive-CSRF"]})
+        values = {"name": "Custom transcription", "purpose": "Contest formatting", "body": formatting}
+        self.assertEqual(self.client.post(new_url, data=values).status_code, 403)
+        values["csrf"] = self.write_headers["X-Archive-CSRF"]
+        result = self.client.post(new_url, data=values)
         self.assertEqual(result.status_code, 303)
-        self.assertIn(b"Instructions saved.", self.client.get(result.location).data)
+        gallery = self.client.get(result.location).get_data(as_text=True)
+        self.assertIn("Prompt saved.", gallery)
+        self.assertIn("Contest formatting", gallery)
+        self.assertIn(formatting, unescape(gallery))
+        edit_url = re.search(r'href="(/admin/agent/prompt/\d+)">Edit prompt</a>', gallery.split("Custom transcription", 1)[1])[1]
+        self.assertIn("Custom transcription", self.client.get(edit_url).get_data(as_text=True))
+        self.assertNotIn(formatting, self.client.get("/admin/agent?format=json").json["instructions"])
 
+        values.update(name="Transcription v2", is_transcription_default="1")
+        self.assertEqual(self.client.post(edit_url, data=values).status_code, 303)
         self.client = self.make_client()
         self.sign_in()
-        self.assertIn(formatting, unescape(self.client.get(url).get_data(as_text=True)))
+        gallery = self.client.get(url).get_data(as_text=True)
+        self.assertIn("Transcription v2", gallery)
+        self.assertNotIn("Custom transcription", gallery)
         prompt = self.client.get("/admin/agent").get_data(as_text=True)
         self.assertIn(formatting, unescape(prompt))
         interactive = "For interactive samples, interleave judge and contestant messages in chronological order."
@@ -529,6 +545,30 @@ class ArchiveTests(unittest.TestCase):
         self.assertIn(formatting, queue["instructions"])
         self.assertTrue(any(interactive in instruction and example in instruction for instruction in queue["instructions"]))
         self.assertNotIn("Preserve the statement, constraints", " ".join(queue["instructions"]))
+
+        self.assertEqual(self.client.post(f"{edit_url}/delete").status_code, 403)
+        response = self.client.post(f"{edit_url}/delete", data={"csrf": self.write_headers["X-Archive-CSRF"]})
+        self.assertEqual(response.status_code, 303)
+        gallery = self.client.get(response.location).get_data(as_text=True)
+        self.assertIn("Prompt deleted.", gallery)
+        self.assertNotIn("Transcription v2", gallery)
+        self.assertEqual(self.client.get(edit_url).status_code, 404)
+        self.assertIn("Preserve the statement, constraints",
+                      " ".join(self.client.get("/admin/agent?format=json").json["instructions"]))
+
+    def test_prompt_gallery_preserves_saved_formatting_from_previous_version(self):
+        self.data = self.data / "legacy"
+        self.data.mkdir()
+        with sqlite3.connect(self.data / ".archive.sqlite3") as db:
+            db.execute("CREATE TABLE agent_prompt (id INTEGER PRIMARY KEY, formatting TEXT NOT NULL)")
+            db.execute("INSERT INTO agent_prompt VALUES (1, ?)", ("Existing custom instructions",))
+        self.client = self.make_client()
+        self.sign_in()
+        gallery = self.client.get("/admin/agent/prompt").get_data(as_text=True)
+        self.assertIn("Existing custom instructions", gallery)
+        self.assertIn("Active for statement transcription", gallery)
+        self.assertIn("Existing custom instructions",
+                      self.client.get("/admin/agent?format=json").json["instructions"])
 
     def test_agent_prompt_provisions_a_persistent_token_without_configuration(self):
         with patch.dict("os.environ", {"ICPC_AGENT_TOKEN": ""}):

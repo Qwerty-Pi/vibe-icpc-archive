@@ -259,9 +259,24 @@ def create_app(data_dir=None):
         db.execute("""CREATE TABLE IF NOT EXISTS agent_credentials (
             id INTEGER PRIMARY KEY CHECK (id = 1), token TEXT NOT NULL
         )""")
-        db.execute("""CREATE TABLE IF NOT EXISTS agent_prompt (
-            id INTEGER PRIMARY KEY CHECK (id = 1), formatting TEXT NOT NULL
+        existing_gallery = db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'agent_prompts'"
+        ).fetchone()
+        db.execute("""CREATE TABLE IF NOT EXISTS agent_prompts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, purpose TEXT NOT NULL,
+            body TEXT NOT NULL, is_transcription_default INTEGER NOT NULL DEFAULT 0
+                CHECK (is_transcription_default IN (0, 1))
         )""")
+        db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS agent_prompts_transcription_default
+            ON agent_prompts(is_transcription_default) WHERE is_transcription_default = 1""")
+        if not existing_gallery:
+            legacy_table = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'agent_prompt'"
+            ).fetchone()
+            legacy = db.execute("SELECT formatting FROM agent_prompt WHERE id = 1").fetchone() if legacy_table else None
+            db.execute("""INSERT INTO agent_prompts (name, purpose, body, is_transcription_default)
+                VALUES (?, ?, ?, 1)""", ("Statement formatting", "ICPC statement transcription",
+                                         legacy["formatting"] if legacy else DEFAULT_STATEMENT_PROMPT))
         db.execute("""CREATE TABLE IF NOT EXISTS finished_statements (
             contest_id TEXT NOT NULL, digest TEXT NOT NULL, label TEXT NOT NULL,
             PRIMARY KEY (contest_id, digest, label)
@@ -877,24 +892,57 @@ def create_app(data_dir=None):
 
     def statement_formatting_prompt():
         with database() as db:
-            row = db.execute("SELECT formatting FROM agent_prompt WHERE id = 1").fetchone()
-        return row["formatting"] if row else DEFAULT_STATEMENT_PROMPT
+            row = db.execute("SELECT body FROM agent_prompts WHERE is_transcription_default = 1").fetchone()
+        return row["body"] if row else DEFAULT_STATEMENT_PROMPT
 
-    @app.route("/admin/agent/prompt", methods=["GET", "POST"])
+    @app.get("/admin/agent/prompt")
     def edit_agent_prompt():
-        if request.method == "POST":
-            if not valid_csrf(request.form.get("csrf")):
-                abort(403)
-            prompt = request.form.get("formatting", "").strip()
-            if not prompt:
-                raise Invalid("Enter statement-formatting instructions.")
-            with database(write=True) as db:
-                db.execute("""INSERT INTO agent_prompt VALUES (1, ?)
-                    ON CONFLICT(id) DO UPDATE SET formatting = excluded.formatting""", (prompt,))
-            return redirect(url_for("edit_agent_prompt", saved=1), code=303)
-        return render_template("prompt.html", formatting=statement_formatting_prompt(),
-                               csrf_token=session.setdefault("csrf", token_urlsafe(32)),
-                               saved=request.args.get("saved") == "1")
+        with database() as db:
+            prompts = db.execute("""SELECT * FROM agent_prompts
+                ORDER BY is_transcription_default DESC, name COLLATE NOCASE, id""").fetchall()
+        return render_template("prompt.html", prompts=prompts, status=request.args.get("status"))
+
+    @app.route("/admin/agent/prompt/new", methods=["GET", "POST"], defaults={"prompt_id": None})
+    @app.route("/admin/agent/prompt/<int:prompt_id>", methods=["GET", "POST"])
+    def save_agent_prompt(prompt_id):
+        if request.method == "GET":
+            with database() as db:
+                prompt = db.execute("SELECT * FROM agent_prompts WHERE id = ?", (prompt_id,)).fetchone()
+            if prompt_id is not None and prompt is None:
+                abort(404)
+            return render_template("prompt_edit.html", prompt=prompt,
+                                   csrf_token=session.setdefault("csrf", token_urlsafe(32)))
+        if not valid_csrf(request.form.get("csrf")):
+            abort(403)
+        name = request.form.get("name", "").strip()
+        purpose = request.form.get("purpose", "").strip()
+        body = request.form.get("body", "")
+        if not name or not body.strip():
+            raise Invalid("Enter a prompt name and instructions.")
+        active = request.form.get("is_transcription_default") == "1"
+        with database(write=True) as db:
+            if prompt_id is not None and not db.execute(
+                "SELECT 1 FROM agent_prompts WHERE id = ?", (prompt_id,)
+            ).fetchone():
+                abort(404)
+            if active:
+                db.execute("UPDATE agent_prompts SET is_transcription_default = 0 WHERE is_transcription_default = 1")
+            if prompt_id is None:
+                db.execute("""INSERT INTO agent_prompts (name, purpose, body, is_transcription_default)
+                    VALUES (?, ?, ?, ?)""", (name, purpose, body, active))
+            else:
+                db.execute("""UPDATE agent_prompts SET name = ?, purpose = ?, body = ?, is_transcription_default = ?
+                    WHERE id = ?""", (name, purpose, body, active, prompt_id))
+        return redirect(url_for("edit_agent_prompt", status="saved"), code=303)
+
+    @app.post("/admin/agent/prompt/<int:prompt_id>/delete")
+    def delete_agent_prompt(prompt_id):
+        if not valid_csrf(request.form.get("csrf")):
+            abort(403)
+        with database(write=True) as db:
+            if not db.execute("DELETE FROM agent_prompts WHERE id = ?", (prompt_id,)).rowcount:
+                abort(404)
+        return redirect(url_for("edit_agent_prompt", status="deleted"), code=303)
 
     @app.get("/admin/agent")
     def agent_jobs():

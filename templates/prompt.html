@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Statement formatting · ICPC Archive</title>
+  <title>Prompt gallery · ICPC Archive</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
@@ -14,17 +14,29 @@
   </header>
   <main class="frame contest-detail">
     <a class="pdf-link" href="{{ url_for('agent_jobs') }}">← Agent jobs</a>
-    <section class="coverage-panel" aria-labelledby="prompt-title">
-      <h1 id="prompt-title">Statement formatting</h1>
-      <form method="post">
-        <input type="hidden" name="csrf" value="{{ csrf_token }}">
-        <label class="field" for="formatting">Formatting instructions for all agent jobs</label>
-        <textarea class="agent-prompt" id="formatting" name="formatting" rows="12" required>{{ formatting }}</textarea>
-        <p>The statement API accepts text inside <code>&lt;h3&gt;</code>, <code>&lt;p&gt;</code>, and <code>&lt;pre&gt;</code> elements without attributes. Use numbered <code>&lt;figure&gt;1&lt;/figure&gt;</code> markers to place PDF crops.</p>
-        <button type="submit" class="button primary">Save instructions</button>
-        {% if saved %}<span role="status">Instructions saved.</span>{% endif %}
-      </form>
-    </section>
+    <div class="section-head">
+      <h1>Prompt gallery</h1>
+      <a class="button primary" href="{{ url_for('save_agent_prompt') }}">New prompt</a>
+    </div>
+    {% if status == "saved" %}<p role="status">Prompt saved.</p>{% endif %}
+    {% if status == "deleted" %}<p role="status">Prompt deleted.</p>{% endif %}
+    {% for prompt in prompts %}
+    <article class="coverage-panel" aria-labelledby="prompt-{{ prompt.id }}">
+      <div class="section-head">
+        <h2 id="prompt-{{ prompt.id }}">{{ prompt.name }}</h2>
+        <a class="button secondary" href="{{ url_for('save_agent_prompt', prompt_id=prompt.id) }}">Edit prompt</a>
+      </div>
+      {% if prompt.purpose %}<p>{{ prompt.purpose }}</p>{% endif %}
+      {% if prompt.is_transcription_default %}<p>Active for statement transcription</p>{% endif %}
+      <details>
+        <summary>View instructions</summary>
+        <textarea class="agent-prompt" rows="8" readonly
+                  aria-labelledby="prompt-{{ prompt.id }}">{{ prompt.body }}</textarea>
+      </details>
+    </article>
+    {% else %}
+    <p>No saved prompts yet.</p>
+    {% endfor %}
   </main>
 </body>
 </html>
