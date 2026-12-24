@@ -46,6 +46,21 @@
         {{ statement_html }}
       </section>
       {% endif %}
+      {% if samples %}
+      <section class="problem-text" aria-labelledby="samples-title">
+        <h2 id="samples-title">Samples</h2>
+        {% for sample in samples %}
+          {% if sample.input is not none %}
+          <h3>Sample input{% if samples|length > 1 %} {{ loop.index }}{% endif %}</h3>
+          <pre><code>{{ sample.input }}</code></pre>
+          {% endif %}
+          {% if sample.output is not none %}
+          <h3>Sample output{% if samples|length > 1 %} {{ loop.index }}{% endif %}</h3>
+          <pre><code>{{ sample.output }}</code></pre>
+          {% endif %}
+        {% endfor %}
+      </section>
+      {% endif %}
       <iframe class="problem-statement" src="{{ statement }}" title="Statement PDF for Problem {{ label }}"></iframe>
     </article>
   </main>

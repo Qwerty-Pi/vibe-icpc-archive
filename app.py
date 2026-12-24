@@ -17,7 +17,7 @@ from uuid import uuid4
 from flask import Flask, abort, g, jsonify, redirect, render_template, request, send_file, session, url_for
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
-from problem_html import html_path, problem_html, save_html, source_digest, validate_html
+from problem_html import html_path, problem_html, read_html, save_html, source_digest, split_sample_html, validate_html
 from problem_index import extract_problem, problem_index
 from werkzeug.security import check_password_hash
 
@@ -43,11 +43,18 @@ STATEMENT_HEADER_INSTRUCTIONS = (
     r"Use \(…\) for math in problem_name. "
     "Keep the header lines out of statement_html and retain the body’s Input and Output sections."
 )
+STATEMENT_SAMPLE_INSTRUCTIONS = (
+    'Put sample I/O in a top-level samples JSON array, ordered as in the PDF. '
+    'Each item is an object with input and output strings, for example {"input":"4\\n","output":"5\\n"}. '
+    'Preserve line breaks and spaces. Use null for a missing side, an empty string for a printed empty block, '
+    'and [] when the PDF has no samples. Keep sample I/O blocks and their headings out of statement_html. '
+    'Keep any sample explanations in statement_html.'
+)
 DEFAULT_STATEMENT_PROMPT = (
     "Preserve the statement, constraints, input, output, examples, and notes in order. "
     "Transcribe the content without solving the problem or inventing omitted details. "
     "Refer to the PDF for figures that cannot be represented in text.\n\n"
-    r"Use <h3> for section headings, <p> for prose, and <pre> for sample data. "
+    r"Use <h3> for section headings, <p> for prose, and <pre> for preformatted text in the statement body. "
     r"Use \(…\) for inline math and \[…\] for display math. "
     "Escape HTML special characters in text and use elements without attributes."
 )
@@ -715,7 +722,7 @@ def create_app(data_dir=None):
             db.execute("DELETE FROM finished_statements WHERE contest_id = ? AND digest = ? AND label = ?",
                        (contest_id, digest, label))
 
-    def statement_header(db, contest_id, digest, label):
+    def statement_fields(db, contest_id, digest, label):
         row = db.execute("SELECT fields FROM statement_headers WHERE contest_id = ? AND digest = ? AND label = ?",
                          (contest_id, digest, label)).fetchone()
         return dict.fromkeys(STATEMENT_HEADER_FIELDS) | (json.loads(row["fields"]) if row else {})
@@ -802,8 +809,9 @@ def create_app(data_dir=None):
                 auth_instruction,
                 "Download the problem-only PDF using pdf_url and use it as the source for the transcription.",
                 STATEMENT_HEADER_INSTRUCTIONS,
+                STATEMENT_SAMPLE_INSTRUCTIONS,
                 formatting,
-                "Send the five header fields, statement_html, and source_sha256 to update_url using PATCH.",
+                "Send the five header fields, samples, statement_html, and source_sha256 to update_url using PATCH.",
                 "Fetch the queue again after a successful update. An empty jobs array means no pending work after the current cursor.",
             )
             response = jsonify(instructions=instructions, jobs=jobs,
@@ -813,7 +821,8 @@ def create_app(data_dir=None):
         signed_in = app.config["ADMIN_PASSWORD_HASH"] and admin_signed_in()
         prompt_header = quote(f"X-Archive-Agent-Token: {agent_token(create=True)}") if signed_in else None
         return render_template("agent.html", jobs=jobs, prompt_header=prompt_header,
-                               formatting=formatting, header_instructions=STATEMENT_HEADER_INSTRUCTIONS, csrf_token=csrf,
+                               formatting=formatting, header_instructions=STATEMENT_HEADER_INSTRUCTIONS,
+                               sample_instructions=STATEMENT_SAMPLE_INSTRUCTIONS, csrf_token=csrf,
                                next_cursor=next_cursor, limit=limit)
 
     @app.get("/contests/<contest_id>")
@@ -848,9 +857,10 @@ def create_app(data_dir=None):
         html = statement_html(contest_id, path, label, start, end)
         csrf = session.setdefault("csrf", token_urlsafe(32)) if admin_signed_in() else None
         with database() as db:
-            header = statement_header(db, contest_id, digest, label)
-        return render_template("problem.html", contest=entry, label=label, title=header["problem_name"] or title,
-                               statement_header=header, statement_html=html,
+            fields = statement_fields(db, contest_id, digest, label)
+        html, extracted_samples = split_sample_html(html)
+        return render_template("problem.html", contest=entry, label=label, title=fields["problem_name"] or title,
+                               statement_header=fields, statement_html=html, samples=fields.get("samples", extracted_samples),
                                finished_statement=is_statement_finished(contest_id, digest, label), source_sha256=digest,
                                csrf_token=csrf, statement=url_for("problem_pdf", contest_id=contest_id, label=label))
 
@@ -869,9 +879,9 @@ def create_app(data_dir=None):
             set_statement_finished(db, contest_id, digest, label, finished == "true")
         return redirect(url_for("problem_page", contest_id=contest_id, label=label), code=303)
 
-    def problem_response(contest_id, label, title, html, finished, header):
+    def problem_response(contest_id, label, title, html, finished, fields):
         return jsonify(contest_id=contest_id, label=label, title=title, statement_html=html, finished_statement=finished,
-                       pdf_url=url_for("problem_pdf", contest_id=contest_id, label=label), **header)
+                       pdf_url=url_for("problem_pdf", contest_id=contest_id, label=label), **fields)
 
     @app.get("/api/contests/<contest_id>/problems/<label>")
     def problem_statement(contest_id, label):
@@ -879,8 +889,11 @@ def create_app(data_dir=None):
         digest = statement_digest(path)
         html = statement_html(contest_id, path, label, start, end)
         with database() as db:
-            header = statement_header(db, contest_id, digest, label)
-        return problem_response(contest_id, label, title, html, is_statement_finished(contest_id, digest, label), header)
+            fields = statement_fields(db, contest_id, digest, label)
+        html, extracted_samples = split_sample_html(html)
+        fields.setdefault("samples", extracted_samples)
+        return problem_response(contest_id, label, title, html or None,
+                                is_statement_finished(contest_id, digest, label), fields)
 
     @app.patch("/admin/api/contests/<contest_id>/problems/<label>")
     def update_problem_statement(contest_id, label):
@@ -901,15 +914,35 @@ def create_app(data_dir=None):
                 raise Invalid(f"{field} must be a string or null.")
             fields[field] = (value.strip() or None) if isinstance(value, str) else None
 
+        html, extracted_samples = split_sample_html(html)
+        if "samples" in payload:
+            samples = payload["samples"]
+            if not isinstance(samples, list) or any(
+                not isinstance(pair, dict) or set(pair) != {"input", "output"}
+                or any(value is not None and not isinstance(value, str) for value in pair.values())
+                for pair in samples
+            ):
+                raise Invalid("Provide samples as an array of objects with input and output strings or null.")
+            fields["samples"] = samples
+        elif extracted_samples:
+            fields["samples"] = extracted_samples
+
+        target = html_path(data, digest, label)
         with database(write=True) as db:
-            header = statement_header(db, contest_id, digest, label) | fields
-            save_html(html_path(data, digest, label), html)
+            saved = statement_fields(db, contest_id, digest, label)
+            if "samples" not in saved and "samples" not in fields:
+                _, previous_samples = split_sample_html(read_html(target))
+                if previous_samples:
+                    fields["samples"] = previous_samples
+            saved.update(fields)
+            save_html(target, html)
             if fields:
                 db.execute("""INSERT INTO statement_headers VALUES (?, ?, ?, ?)
                     ON CONFLICT(contest_id, digest, label) DO UPDATE SET fields = excluded.fields""",
-                           (contest_id, digest, label, json.dumps(header)))
+                           (contest_id, digest, label, json.dumps(saved)))
             set_statement_finished(db, contest_id, digest, label, True)
-        return problem_response(contest_id, label, title, html, True, header)
+        saved.setdefault("samples", [])
+        return problem_response(contest_id, label, title, html or None, True, saved)
 
     @app.get("/api/contests/<contest_id>/problems/<label>/pdf")
     def problem_pdf(contest_id, label):

@@ -55,6 +55,8 @@ The script stores one HTML fragment per detected problem under `.problem-html/` 
 
 The statement API exposes five separate header fields: `problem_name`, `input_limit`, `output_limit`, `time_limit`, and `memory_limit`. Send each as a string using the value and units printed in the PDF, or `null` if the header is absent. Omitting a field in PATCH preserves its saved value. Input and output header values can be filenames or standard streams. Keep the body’s Input and Output sections in `statement_html`.
 
+Sample I/O is returned separately as `samples`, an ordered array such as `[{"input":"4\n","output":"5\n"}]`. Put sample explanations in `statement_html` and preserve sample whitespace exactly in the JSON strings. Use `null` for a missing side and `[]` for no samples. Omitting `samples` in PATCH preserves existing samples when the submitted HTML contains no sample blocks. Older HTML with recognizable sample headings and code blocks is separated on read.
+
 The read endpoint follows the archive's sign-in settings. PATCH accepts an admin session with write headers or the scoped agent token below. Edits are tied to the current PDF. Running the parser again for that PDF regenerates its saved HTML.
 
 ## Agent jobs
@@ -67,7 +69,7 @@ The token grants access to the queue, problem-only PDFs, and HTML statement upda
 
 1. Download the job's `pdf_url` using the same credentials.
 2. Follow the returned `instructions` to transcribe the statement.
-3. Send the five header fields, `statement_html`, and `source_sha256` to the job's `update_url` using PATCH. Copy `source_sha256` from the job. Send `Content-Type: application/json`. Session-based clients also send `X-Archive-Request: 1` and `X-Archive-CSRF` set to the returned `csrf_token`.
+3. Send the five header fields, `samples`, `statement_html`, and `source_sha256` to the job's `update_url` using PATCH. Copy `source_sha256` from the job. Send `Content-Type: application/json`. Session-based clients also send `X-Archive-Request: 1` and `X-Archive-CSRF` set to the returned `csrf_token`.
 4. Fetch the queue again. The updated problem drops out of the queue.
 
 The queue shows indexed problems with local PDFs whose **Finished statement** flag is off. Existing statements start unfinished, including HTML generated from a PDF. Submitting HTML through the update endpoint marks it finished. Admins can toggle the flag on the problem page. Turning it off returns the problem to the queue and preserves the saved HTML. Listing and downloading jobs leave them pending. `limit` accepts 1–50, and `after` accepts the returned `next_cursor` for pagination. Jobs are listed without being reserved for a particular agent.

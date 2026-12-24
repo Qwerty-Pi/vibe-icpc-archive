@@ -17,6 +17,10 @@ SECTION = re.compile(
     r"(?:input|output)\s+(?:sample|example)(?:\s+\d+)?)\s*:?",
     re.IGNORECASE,
 )
+SAMPLE_HEADING = re.compile(
+    r"(?:sample|example)\s+(input|output)(?:\s+(\d+))?|"
+    r"(input|output)\s+(?:sample|example)(?:\s+(\d+))?", re.IGNORECASE
+)
 TERM = r"(?:[A-Za-z]|\d+)(?:\^(?:\d+|[A-Za-z]))?"
 RELATION = r"<=|>=|!=|[≤≥≠<>]"
 COMPARISON = re.compile(rf"(?<![\w.]){TERM}(?:\s*(?:{RELATION})\s*{TERM})+(?![\w.])")
@@ -96,6 +100,45 @@ def validate_html(html):
     ):
         return None
     return Markup("\n".join(ElementTree.tostring(node, encoding="unicode") for node in root if node.text))
+
+
+def split_sample_html(html):
+    """Move recognizable sample blocks from older HTML into input/output pairs."""
+    if not html:
+        return html, []
+    try:
+        blocks = list(ElementTree.fromstring("<article>" + str(html) + "</article>"))
+    except ElementTree.ParseError:
+        return html, []
+    body, samples, numbered = [], [], {}
+    position = 0
+    while position < len(blocks):
+        block = blocks[position]
+        heading = SAMPLE_HEADING.fullmatch((block.text or "").strip().rstrip(":")) if block.tag == "h3" else None
+        position += 1
+        if not heading or position == len(blocks) or blocks[position].tag != "pre":
+            body.append(block)
+            continue
+        first_kind, first_number, second_kind, second_number = heading.groups()
+        kind = (first_kind or second_kind).lower()
+        number = first_number or second_number
+        text = []
+        while position < len(blocks) and blocks[position].tag == "pre":
+            text.append(blocks[position].text or "")
+            position += 1
+        if number:
+            pair = numbered.get(number)
+        else:
+            pair = next((item for item in samples if item[kind] is None), None)
+        if pair is None or pair[kind] is not None:
+            pair = dict(input=None, output=None)
+            samples.append(pair)
+            if number:
+                numbered[number] = pair
+        pair[kind] = "\n".join(text)
+    if not samples:
+        return html, samples
+    return Markup("".join(ElementTree.tostring(block, encoding="unicode") for block in body).strip()), samples
 
 
 def read_html(path):

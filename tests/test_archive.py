@@ -474,7 +474,7 @@ class ArchiveTests(unittest.TestCase):
         self.assertIn(b"MathJax", response.data)
         self.assertIn(b"A route has checkpoints", response.data)
         self.assertIn(b"<h3>Sample input</h3>", response.data)
-        self.assertIn(b"<pre>4</pre>", response.data)
+        self.assertIn(b"<pre><code>4</code></pre>", response.data)
         self.assertNotIn(b"SAMPLE PROBLEMSET", response.data)
         cached, = (self.data / ".problem-html").glob("*/problem-A.html")
         cached.write_text("<p>Edited statement</p>", encoding="utf-8")
@@ -489,7 +489,8 @@ class ArchiveTests(unittest.TestCase):
         original = self.client.get(api_url).json
         self.assertEqual(original["title"], "Checkpoint Hops")
         self.assertEqual(original["pdf_url"], f"{api_url}/pdf")
-        self.assertIn("<pre>4</pre>", original["statement_html"])
+        self.assertNotIn("<pre>4</pre>", original["statement_html"])
+        self.assertEqual(original["samples"], [{"input": "4", "output": "5"}])
         self.assertFalse(original["finished_statement"])
         self.assertIsNone(original["time_limit"])
         header = {
@@ -499,7 +500,8 @@ class ArchiveTests(unittest.TestCase):
             "time_limit": "2 seconds",
             "memory_limit": "256 MB",
         }
-        updated = {"statement_html": r"<p>New statement with \(n^2\).</p>", **header}
+        samples = [{"input": "\n  4 < 5\n", "output": "5\n"}, {"input": "", "output": None}]
+        updated = {"statement_html": r"<p>New statement with \(n^2\).</p>", "samples": samples, **header}
         self.assertEqual(self.client.patch(admin_url, json=updated).status_code, 403)
         invalid = self.client.patch(admin_url, headers=self.write_headers,
                                     json={"statement_html": "<p onclick='bad()'>Unsafe</p>"})
@@ -507,14 +509,19 @@ class ArchiveTests(unittest.TestCase):
         invalid_header = self.client.patch(admin_url, headers=self.write_headers,
                                            json={**updated, "time_limit": [2]})
         self.assertEqual(invalid_header.status_code, 400)
+        invalid_samples = self.client.patch(admin_url, headers=self.write_headers,
+                                            json={**updated, "samples": [{"input": 4, "output": "5"}]})
+        self.assertEqual(invalid_samples.status_code, 400)
         reply = self.client.patch(admin_url, headers=self.write_headers, json=updated)
         self.assertEqual(reply.status_code, 200)
         self.assertEqual(reply.json["statement_html"], updated["statement_html"])
+        self.assertEqual(reply.json["samples"], samples)
         self.assertEqual(self.client.get(api_url).json, reply.json)
         for field, value in header.items():
             self.assertEqual(reply.json[field], value)
         page = self.client.get(url).data
         self.assertIn(updated["statement_html"].encode(), page)
+        self.assertIn(b"<pre><code>\n  4 &lt; 5\n</code></pre>", page)
         for value in header.values():
             self.assertIn(value.encode(), page)
         partial = self.client.patch(admin_url, headers=self.write_headers,
@@ -522,6 +529,11 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(partial.status_code, 200)
         self.assertIsNone(partial.json["output_limit"])
         self.assertEqual(partial.json["time_limit"], "2 seconds")
+        self.assertEqual(partial.json["samples"], samples)
+        cleared = self.client.patch(admin_url, headers=self.write_headers,
+                                    json={"statement_html": updated["statement_html"], "samples": []})
+        self.assertEqual(cleared.json["samples"], [])
+        self.assertEqual(self.client.get(api_url).json["samples"], [])
 
     def test_open_contest_uses_curated_metadata_and_attribution(self):
         folder = self.data / "open"
