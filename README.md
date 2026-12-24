@@ -65,7 +65,7 @@ The read endpoint follows the archive's sign-in settings. PATCH accepts an admin
 
 Open `/admin/agent` in a signed-in browser and use **Copy prompt** to paste the instructions and literal agent token into a terminal agent. The archive generates and stores a token on the first signed-in visit if one has not been configured. To provide your own token, set `ICPC_AGENT_TOKEN` on the server. On the VPS, set it in `/etc/icpc/admin.env` and restart `icpc.service`.
 
-Use the prompt gallery at `/admin/agent/prompt` to create, preview, edit, and delete prompts. A prompt has a name, an optional purpose, and its instructions. Select **Use for statement transcription** on a prompt to use its instructions in the copied terminal prompt and transcription jobs JSON. The archive uses its built-in formatting when no gallery prompt is selected.
+Use the prompt gallery at `/admin/agent/prompt` to create, preview, edit, and delete prompts. A prompt has a name, an optional purpose, and its instructions. Select **Use for statement transcription** on a prompt to use its instructions in the copied terminal prompt and transcription jobs JSON. Select **Use for tags and difficulty** to customize classification guidance in the terminal prompt and classification jobs JSON. Each queue uses its built-in guidance when no gallery prompt is selected.
 
 The token grants access to the queue, problem-only PDFs, and HTML statement updates. For session-based clients, send the existing session cookie and use the returned CSRF token on writes.
 

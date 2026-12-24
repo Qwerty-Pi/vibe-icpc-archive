@@ -39,14 +39,16 @@ AGENT_ENDPOINTS = {"agent_jobs", "problem_pdf", "problem_figure", "update_proble
                    "update_problem_classification"}
 CLASSIFICATION_SCAN_SECONDS = 4
 CLASSIFICATION_DIFFICULTIES = {"easy", "medium", "hard"}
-CLASSIFICATION_INSTRUCTIONS = (
+DEFAULT_CLASSIFICATION_PROMPT = (
     "Read the finished statement_html in the job. Identify the main algorithms or concepts needed for an efficient "
-    "solution, using the constraints and input/output requirements to judge its difficulty.",
+    "solution, using the constraints and input/output requirements to judge its difficulty.\n\n"
     "Submit a short list of tags such as graphs, dynamic programming, or interactive. Estimate difficulty on "
     "the scale easy (straightforward implementation or standard technique), medium (a significant insight "
-    "or combination of techniques), or hard (advanced techniques or several non-obvious insights).",
+    "or combination of techniques), or hard (advanced techniques or several non-obvious insights)."
+)
+CLASSIFICATION_INSTRUCTIONS = (
     "PATCH update_url with tags (an array of strings), difficulty, source_sha256, and statement_sha256. "
-    "Copy both hashes from the job.",
+    "Copy both hashes from the job. The difficulty field accepts easy, medium, or hard.",
     "If jobs is empty and next_cursor is present, request the same queue with after set to next_cursor. "
     "An empty jobs array with a null next_cursor means the scan is complete."
 )
@@ -277,6 +279,13 @@ def create_app(data_dir=None):
             db.execute("""INSERT INTO agent_prompts (name, purpose, body, is_transcription_default)
                 VALUES (?, ?, ?, 1)""", ("Statement formatting", "ICPC statement transcription",
                                          legacy["formatting"] if legacy else DEFAULT_STATEMENT_PROMPT))
+        if "is_classification_default" not in {row["name"] for row in db.execute("PRAGMA table_info(agent_prompts)")}:
+            db.execute("""ALTER TABLE agent_prompts ADD COLUMN is_classification_default INTEGER NOT NULL
+                DEFAULT 0 CHECK (is_classification_default IN (0, 1))""")
+            db.execute("""INSERT INTO agent_prompts (name, purpose, body, is_classification_default)
+                VALUES (?, ?, ?, 1)""", ("Tags and difficulty", "ICPC problem classification", DEFAULT_CLASSIFICATION_PROMPT))
+        db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS agent_prompts_classification_default
+            ON agent_prompts(is_classification_default) WHERE is_classification_default = 1""")
         db.execute("""CREATE TABLE IF NOT EXISTS finished_statements (
             contest_id TEXT NOT NULL, digest TEXT NOT NULL, label TEXT NOT NULL,
             PRIMARY KEY (contest_id, digest, label)
@@ -890,8 +899,11 @@ def create_app(data_dir=None):
                                update_url=url_for("update_problem_statement", contest_id=contest_id, label=label))
                 yield job, (contest_id, label)
 
-    def statement_formatting_prompt():
+    def active_agent_prompt(queue):
         with database() as db:
+            if queue == "classification":
+                row = db.execute("SELECT body FROM agent_prompts WHERE is_classification_default = 1").fetchone()
+                return row["body"] if row else DEFAULT_CLASSIFICATION_PROMPT
             row = db.execute("SELECT body FROM agent_prompts WHERE is_transcription_default = 1").fetchone()
         return row["body"] if row else DEFAULT_STATEMENT_PROMPT
 
@@ -919,20 +931,25 @@ def create_app(data_dir=None):
         body = request.form.get("body", "")
         if not name or not body.strip():
             raise Invalid("Enter a prompt name and instructions.")
-        active = request.form.get("is_transcription_default") == "1"
+        transcription = request.form.get("is_transcription_default") == "1"
+        classification = request.form.get("is_classification_default") == "1"
         with database(write=True) as db:
             if prompt_id is not None and not db.execute(
                 "SELECT 1 FROM agent_prompts WHERE id = ?", (prompt_id,)
             ).fetchone():
                 abort(404)
-            if active:
+            if transcription:
                 db.execute("UPDATE agent_prompts SET is_transcription_default = 0 WHERE is_transcription_default = 1")
+            if classification:
+                db.execute("UPDATE agent_prompts SET is_classification_default = 0 WHERE is_classification_default = 1")
             if prompt_id is None:
-                db.execute("""INSERT INTO agent_prompts (name, purpose, body, is_transcription_default)
-                    VALUES (?, ?, ?, ?)""", (name, purpose, body, active))
+                db.execute("""INSERT INTO agent_prompts
+                    (name, purpose, body, is_transcription_default, is_classification_default)
+                    VALUES (?, ?, ?, ?, ?)""", (name, purpose, body, transcription, classification))
             else:
-                db.execute("""UPDATE agent_prompts SET name = ?, purpose = ?, body = ?, is_transcription_default = ?
-                    WHERE id = ?""", (name, purpose, body, active, prompt_id))
+                db.execute("""UPDATE agent_prompts SET name = ?, purpose = ?, body = ?,
+                    is_transcription_default = ?, is_classification_default = ? WHERE id = ?""",
+                           (name, purpose, body, transcription, classification, prompt_id))
         return redirect(url_for("edit_agent_prompt", status="saved"), code=303)
 
     @app.post("/admin/agent/prompt/<int:prompt_id>/delete")
@@ -982,19 +999,20 @@ def create_app(data_dir=None):
             csrf = session.setdefault("csrf", token_urlsafe(32))
             auth_instruction = ("Use the same signed-in session. On PATCH, send X-Archive-Request: 1 "
                                 "and set X-Archive-CSRF to csrf_token.")
-        formatting = statement_formatting_prompt().replace(
-            "Refer to the PDF for figures that cannot be represented in text.", ""
-        )
+        guidance = active_agent_prompt(queue)
+        if queue == "transcription":
+            guidance = guidance.replace("Refer to the PDF for figures that cannot be represented in text.", "")
+        classification_instructions = (guidance, *CLASSIFICATION_INSTRUCTIONS)
         if as_json:
             if queue == "classification":
-                instructions = (auth_instruction, *CLASSIFICATION_INSTRUCTIONS)
+                instructions = (auth_instruction, *classification_instructions)
             else:
                 instructions = (
                     auth_instruction,
                     "Download the problem-only PDF using pdf_url and use it as the source for the transcription.",
                     STATEMENT_HEADER_INSTRUCTIONS,
                     STATEMENT_SAMPLE_INSTRUCTIONS,
-                    formatting,
+                    guidance,
                     STATEMENT_FIGURE_INSTRUCTIONS,
                     "Send the five header fields, samples, figures, statement_html, and source_sha256 to update_url using PATCH.",
                     "Fetch the queue again after a successful update. An empty jobs array means no pending work after the current cursor.",
@@ -1006,8 +1024,8 @@ def create_app(data_dir=None):
         signed_in = app.config["ADMIN_PASSWORD_HASH"] and admin_signed_in()
         prompt_header = quote(f"X-Archive-Agent-Token: {agent_token(create=True)}") if signed_in else None
         return render_template("agent.html", jobs=jobs, queue=queue, prompt_header=prompt_header,
-                               classification_instructions=CLASSIFICATION_INSTRUCTIONS,
-                               formatting=formatting, header_instructions=STATEMENT_HEADER_INSTRUCTIONS,
+                               classification_instructions=classification_instructions,
+                               formatting=guidance, header_instructions=STATEMENT_HEADER_INSTRUCTIONS,
                                sample_instructions=STATEMENT_SAMPLE_INSTRUCTIONS, figure_instructions=STATEMENT_FIGURE_INSTRUCTIONS,
                                csrf_token=csrf,
                                next_cursor=next_cursor, limit=limit)

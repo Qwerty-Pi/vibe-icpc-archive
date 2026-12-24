@@ -570,6 +570,32 @@ class ArchiveTests(unittest.TestCase):
         self.assertIn("Existing custom instructions",
                       self.client.get("/admin/agent?format=json").json["instructions"])
 
+    def test_classification_prompt_is_seeded_for_existing_galleries_and_editable(self):
+        self.data = self.data / "existing-gallery"
+        self.data.mkdir()
+        with sqlite3.connect(self.data / ".archive.sqlite3") as db:
+            db.execute("""CREATE TABLE agent_prompts (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
+                purpose TEXT NOT NULL, body TEXT NOT NULL, is_transcription_default INTEGER NOT NULL DEFAULT 0)""")
+            db.execute("INSERT INTO agent_prompts VALUES (1, 'Existing', '', 'Existing workflow', 1)")
+        self.client = self.make_client()
+        self.sign_in()
+        gallery = self.client.get("/admin/agent/prompt").get_data(as_text=True)
+        self.assertIn("Tags and difficulty", gallery)
+        self.assertIn("Active for tags and difficulty", gallery)
+
+        url = "/admin/agent/prompt/2"
+        instructions = "Prefer the primary algorithm and assign one topic tag."
+        response = self.client.post(url, data={
+            "csrf": self.write_headers["X-Archive-CSRF"], "name": "Tags and difficulty",
+            "purpose": "Problem classification", "body": instructions, "is_classification_default": "1",
+        })
+        self.assertEqual(response.status_code, 303)
+        queue = self.client.get("/admin/agent?queue=classification&format=json").json
+        self.assertIn(instructions, queue["instructions"])
+        self.assertIn("statement_sha256", " ".join(queue["instructions"]))
+        self.assertIn(instructions, self.client.get("/admin/agent?queue=classification").get_data(as_text=True))
+        self.assertIn("Existing workflow", self.client.get("/admin/agent?format=json").json["instructions"])
+
     def test_agent_prompt_provisions_a_persistent_token_without_configuration(self):
         with patch.dict("os.environ", {"ICPC_AGENT_TOKEN": ""}):
             self.client = self.make_client()

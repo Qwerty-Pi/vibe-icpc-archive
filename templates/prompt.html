@@ -28,6 +28,7 @@
       </div>
       {% if prompt.purpose %}<p>{{ prompt.purpose }}</p>{% endif %}
       {% if prompt.is_transcription_default %}<p>Active for statement transcription</p>{% endif %}
+      {% if prompt.is_classification_default %}<p>Active for tags and difficulty</p>{% endif %}
       <details>
         <summary>View instructions</summary>
         <textarea class="agent-prompt" rows="8" readonly

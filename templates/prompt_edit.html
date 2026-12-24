@@ -24,8 +24,12 @@
         </div>
         <label class="field" for="prompt-body">Instructions</label>
         <textarea class="agent-prompt" id="prompt-body" name="body" rows="12" required>{{ prompt.body if prompt else '' }}</textarea>
-        <label><input name="is_transcription_default" type="checkbox" value="1"
-                      {% if prompt and prompt.is_transcription_default %}checked{% endif %}> Use for statement transcription</label>
+        <div class="fields">
+          <label><input name="is_transcription_default" type="checkbox" value="1"
+                        {% if prompt and prompt.is_transcription_default %}checked{% endif %}> Use for statement transcription</label>
+          <label><input name="is_classification_default" type="checkbox" value="1"
+                        {% if prompt and prompt.is_classification_default %}checked{% endif %}> Use for tags and difficulty</label>
+        </div>
         <div class="contest-downloads">
           <button type="submit" class="button primary">Save prompt</button>
           <a class="button secondary" href="{{ url_for('edit_agent_prompt') }}">Cancel</a>
