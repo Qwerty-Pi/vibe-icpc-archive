@@ -1,5 +1,8 @@
-      {% if problem.fields.input_limit or problem.fields.output_limit or problem.fields.time_limit or problem.fields.memory_limit %}
+      {% if problem.fields.difficulty or problem.fields.tags or problem.fields.input_limit or
+            problem.fields.output_limit or problem.fields.time_limit or problem.fields.memory_limit %}
       <dl class="details">
+        {% if problem.fields.difficulty %}<dt>Difficulty</dt><dd>{{ problem.fields.difficulty|capitalize }}</dd>{% endif %}
+        {% if problem.fields.tags %}<dt>Tags</dt><dd>{{ problem.fields.tags|join(", ") }}</dd>{% endif %}
         {% for field, caption in (("input_limit", "Input limit"), ("output_limit", "Output limit"),
                                   ("time_limit", "Time limit"), ("memory_limit", "Memory limit")) %}
           {% if problem.fields[field] %}<dt>{{ caption }}</dt><dd>{{ problem.fields[field] }}</dd>{% endif %}

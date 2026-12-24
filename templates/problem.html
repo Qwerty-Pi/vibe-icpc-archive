@@ -32,12 +32,6 @@
       <p class="problem-status">Finished statement · {{ 'Yes' if finished_statement else 'No' }}</p>
       {% endif %}
       {% set heading_level = 2 %}
-      {% if problem.fields.difficulty %}
-      <dl class="details">
-        <dt>Difficulty</dt><dd>{{ problem.fields.difficulty|capitalize }}</dd>
-        <dt>Tags</dt><dd>{{ problem.fields.tags|join(", ") }}</dd>
-      </dl>
-      {% endif %}
       <a class="pdf-link" href="{{ statement }}" target="_blank" rel="noopener">Open problem PDF ↗</a>
       {% include "problem_content.html" %}
       <iframe class="problem-statement" src="{{ statement }}" title="Statement PDF for Problem {{ label }}"></iframe>

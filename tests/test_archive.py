@@ -473,6 +473,11 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(agent.get(queue_url, headers=headers).json["jobs"], [])
         self.assertEqual(self.client.get(api_url).json["difficulty"], "medium")
         self.assertIn(b"<dd>dynamic programming</dd>", self.client.get(job["problem_url"]).data)
+        all_problems = self.client.get(f"/contests/{contest['id']}/problems")
+        self.assertEqual(all_problems.status_code, 200)
+        self.assertIn(b"<dt>Difficulty</dt><dd>Medium</dd>", all_problems.data)
+        self.assertIn(b"<dt>Tags</dt><dd>dynamic programming</dd>", all_problems.data)
+        self.assertIn(b"A route has checkpoints", all_problems.data)
 
         updated = self.client.patch(f"/admin{api_url}", headers=self.write_headers,
                                     json={"statement_html": "<p>Edited statement.</p>"})
