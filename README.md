@@ -55,6 +55,17 @@ The script stores one HTML fragment per detected problem under `.problem-html/` 
 
 Both endpoints follow the archive's sign-in settings. PATCH requires the same session cookie and write headers as other admin endpoints. Edits are tied to the current PDF. Running the parser again for that PDF regenerates its saved HTML.
 
+## Agent jobs
+
+Open `/admin/agent` in a signed-in browser to see pending PDF-to-HTML jobs and the conversion instructions. An agent can use the same session to request `GET /admin/agent?format=json` and receive the instructions, the next job, and a CSRF token. The endpoint also accepts `Accept: application/json`.
+
+1. Download the job's `pdf_url` using the session cookie.
+2. Follow the returned `instructions` to transcribe the statement.
+3. Send `{"statement_html":"<p>Transcribed statement.</p>","source_sha256":"…"}` to the job's `update_url` using PATCH. Copy `source_sha256` from the job. Send `Content-Type: application/json`, `X-Archive-Request: 1`, and `X-Archive-CSRF` set to the returned `csrf_token`.
+4. Fetch the queue again. The updated problem drops out of the queue.
+
+The queue shows indexed problems with local PDFs and without a nonempty saved HTML statement. Listing and downloading jobs leave them pending. `limit` accepts 1–50, and `after` accepts the returned `next_cursor` for pagination. Jobs are listed without being reserved for a particular agent.
+
 ## GitHub Actions deployment
 
 [The workflow](.github/workflows/ci-cd.yml) tests pull requests and pushes to `main`. A passing push to `main` can deploy over SSH to the VPS. The release script checks that the tested revision is still the tip of `main`, restarts Gunicorn, and checks the local HTTP endpoint. The VPS [Nginx configuration](deploy/nginx-icpc.conf) proxies to `127.0.0.1:8000`. It rate-limits sign-in attempts. Flask requires sign-in for the catalog, downloads, and administration. Install proxy changes as root and run `nginx -t` before reloading Nginx.

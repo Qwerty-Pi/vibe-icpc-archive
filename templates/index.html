@@ -109,7 +109,7 @@
     <header>
         <a href="/"><img src="{{ url_for('static', filename='logo.png')}}"></a>
         {% if can_manage %}
-
+            <a class="url-link" href="{{ url_for('agent_jobs') }}">Agent jobs</a>
         {% else %}
             <a class="url-link" href="{{ url_for('admin') }}">
                 <span class="material-symbols-outlined">

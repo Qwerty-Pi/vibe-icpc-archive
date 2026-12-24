@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from datetime import date, timedelta
 from hmac import compare_digest
 from io import BytesIO
+from itertools import islice
 from pathlib import Path
 from secrets import token_urlsafe
 from uuid import uuid4
@@ -15,7 +16,7 @@ from uuid import uuid4
 from flask import Flask, abort, jsonify, redirect, render_template, request, send_file, session, url_for
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
-from problem_html import html_path, problem_html, save_html, source_digest, validate_html
+from problem_html import html_path, problem_html, read_html, save_html, source_digest, validate_html
 from problem_index import extract_problem, problem_index
 from werkzeug.security import check_password_hash
 
@@ -31,6 +32,18 @@ ID_PATTERN = re.compile(r"[a-z0-9]+(?:[-_][a-z0-9]+)*")
 YEAR_PATTERN = re.compile(r"\b(?:19|20)\d{2}\b")
 FILE_LIMIT = 25 * 1024 * 1024
 BATCH_LIMIT = 30
+AGENT_INSTRUCTIONS = (
+    "Download the problem-only PDF using pdf_url and use it as the source for the transcription.",
+    "Preserve the statement, constraints, input, output, examples, and notes in order. "
+    "Transcribe the content without solving the problem or inventing omitted details. "
+    "Refer to the PDF for figures that cannot be represented in text.",
+    r"Use <h3> for section headings, <p> for prose, and <pre> for sample data. "
+    r"Use \(…\) for inline math and \[…\] for display math. "
+    "Escape HTML special characters in text and use elements without attributes.",
+    "Send a JSON object with statement_html and source_sha256 to update_url using PATCH. "
+    "Use the same signed-in session, X-Archive-Request: 1, and X-Archive-CSRF set to csrf_token.",
+    "Fetch the queue again after a successful update. An empty jobs array means no pending work after the current cursor.",
+)
 
 
 class Invalid(ValueError):
@@ -340,18 +353,23 @@ def create_app(data_dir=None):
         expected = session.get("csrf")
         return bool(expected and token and token.isascii() and compare_digest(expected, token))
 
+    def agent_json_requested():
+        return (request.args.get("format") == "json"
+                or request.accept_mimetypes.best_match(["text/html", "application/json"]) == "application/json")
+
     @app.before_request
     def protect_admin():
         if request.endpoint in {"admin_login", "static"}:
             return
         is_api = request.path.startswith("/admin/api/")
         if not admin_signed_in():
-            if is_api or request.path.startswith("/api/"):
+            if (is_api or request.path.startswith("/api/")
+                    or (request.endpoint == "agent_jobs" and agent_json_requested())):
                 return jsonify(error="Sign in to access the archive."), 401
             if request.endpoint in {"contest_page", "problem_page"}:
                 return redirect(url_for("admin_login", contest=request.view_args["contest_id"],
                                         problem=request.view_args.get("label")), code=303)
-            destination = request.endpoint if request.endpoint in {"coverage", "home"} else None
+            destination = request.endpoint if request.endpoint in {"coverage", "home", "agent_jobs"} else None
             return redirect(url_for("admin_login", next=destination), code=303)
         if is_api and request.method in {"POST", "PATCH", "DELETE"}:
             if request.headers.get("X-Archive-Request") != "1":
@@ -371,7 +389,7 @@ def create_app(data_dir=None):
         if password_hash and not app.secret_key:
             return render_template("login.html", error="Administrator sign-in has not been configured."), 503
         destination = request.args.get("next")
-        if destination not in {"home", "coverage"}:
+        if destination not in {"home", "coverage", "agent_jobs"}:
             destination = "admin"
         contest_id = request.args.get("contest", "")
         contest_id = contest_id if ID_PATTERN.fullmatch(contest_id) else None
@@ -615,19 +633,22 @@ def create_app(data_dir=None):
         entry = next((row for row in archive_entries(include_all=True) if row["id"] == contest_id), None)
         if not entry:
             abort(404)
+        return entry, *contest_statement(entry)
+
+    def contest_statement(entry):
         path = None
         statement = entry.get("statement_url")
         if statement:
             path = next(saved_files(data, STATEMENT_DIRECTORIES, f"{entry['statement_id']}.pdf"), None)
         elif entry.get("filename"):
             with database() as db:
-                path = data / get_contest(db, contest_id)["path"]
+                path = data / get_contest(db, entry["id"])["path"]
             if path.resolve() != path:
                 path = None
-            statement = url_for("pdf", contest_id=contest_id)
+            statement = url_for("pdf", contest_id=entry["id"])
         else:
             statement = entry.get("pdf_url")
-        return entry, statement, path
+        return statement, path
 
     def titled_problems(contest_id, path):
         titles = problem_titles.get(contest_id, {}).get("titles", {})
@@ -635,6 +656,62 @@ def create_app(data_dir=None):
             (label, re.sub(r"(?<!\\)\$([^$\n]+)\$", r"\\(\1\\)", titles.get(label, title or "")), start, end)
             for label, title, start, end in problem_index(path)
         ) if path else ()
+
+    def unfinished_statements(after):
+        for entry in sorted(archive_entries(include_all=True), key=lambda entry: entry["id"]):
+            contest_id = entry["id"]
+            if contest_id < after[0]:
+                continue
+            _, path = contest_statement(entry)
+            problems = titled_problems(contest_id, path)
+            if not problems:
+                continue
+            try:
+                with path.open("rb") as stream:
+                    digest = source_digest(stream)
+            except OSError:
+                continue
+            for label, title, _, _ in sorted(problems):
+                if (contest_id, label) <= after or read_html(html_path(data, digest, label)):
+                    continue
+                yield {
+                    "contest_id": contest_id,
+                    "contest_title": entry["title"],
+                    "label": label,
+                    "title": title,
+                    "source_sha256": digest,
+                    "pdf_url": url_for("problem_pdf", contest_id=contest_id, label=label),
+                    "update_url": url_for("update_problem_statement", contest_id=contest_id, label=label),
+                }
+
+    @app.get("/admin/agent")
+    def agent_jobs():
+        as_json = agent_json_requested()
+        limit = request.args.get("limit", "1" if as_json else "20")
+        if not re.fullmatch(r"(?:[1-9]|[1-4][0-9]|50)", limit):
+            raise Invalid("Use a limit between 1 and 50.")
+        limit = int(limit)
+        cursor = request.args.get("after", "")
+        after = ("", "")
+        if cursor:
+            contest_id, _, label = cursor.partition("/")
+            if not ID_PATTERN.fullmatch(contest_id) or not re.fullmatch(r"[A-Z]", label):
+                raise Invalid("Use the after cursor returned by the queue.")
+            after = (contest_id, label)
+        jobs = list(islice(unfinished_statements(after), limit + 1))
+        next_cursor = None
+        if len(jobs) > limit:
+            jobs.pop()
+            last = jobs[-1]
+            next_cursor = f"{last['contest_id']}/{last['label']}"
+        csrf = session.setdefault("csrf", token_urlsafe(32))
+        if as_json:
+            response = jsonify(instructions=AGENT_INSTRUCTIONS, jobs=jobs,
+                               csrf_token=csrf, next_cursor=next_cursor)
+            response.vary.add("Accept")
+            return response
+        return render_template("agent.html", instructions=AGENT_INSTRUCTIONS, jobs=jobs,
+                               csrf_token=csrf, next_cursor=next_cursor, limit=limit)
 
     @app.get("/contests/<contest_id>")
     def contest_page(contest_id):
@@ -685,8 +762,10 @@ def create_app(data_dir=None):
         if not isinstance(html, str) or not (html := validate_html(html)):
             raise Invalid("Provide statement_html with text inside <p>, <h3>, or <pre> elements.")
         with path.open("rb") as stream:
-            target = html_path(data, source_digest(stream), label)
-        save_html(target, html)
+            digest = source_digest(stream)
+        if "source_sha256" in payload and payload["source_sha256"] != digest:
+            return jsonify(error="The source PDF changed. Fetch the job again."), 409
+        save_html(html_path(data, digest, label), html)
         return problem_response(contest_id, label, title, html)
 
     @app.get("/api/contests/<contest_id>/problems/<label>/pdf")

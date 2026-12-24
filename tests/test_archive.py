@@ -335,6 +335,41 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(self.client.get(f"{endpoint}/C").status_code, 404)
         self.assertIsNone(self.client.get(f"{endpoint}/A").json["statement_html"])
 
+    def test_agent_queue_lists_pending_problems_and_accepts_completed_work(self):
+        writer = PdfWriter()
+        writer.add_blank_page(100, 600)
+        writer.add_blank_page(200, 600)
+        writer.add_outline_item("Problem A: First", 0)
+        writer.add_outline_item("Problem B: Second", 1)
+        writer.write(self.data / "agent-booklet.pdf")
+
+        self.assertEqual(self.client.get("/admin/agent").location, "/admin/login?next=agent_jobs")
+        self.assertEqual(self.client.get("/admin/agent?format=json").status_code, 401)
+        self.sign_in()
+        page = self.client.get("/admin/agent")
+        self.assertIn(b"Convert a PDF statement to HTML", page.data)
+        self.assertIn(b"Problem B", page.data)
+        queue = self.client.get("/admin/agent", headers={"Accept": "application/json"}).json
+        job, = queue["jobs"]
+        self.assertEqual(job["label"], "A")
+        self.assertTrue(queue["instructions"])
+        self.assertEqual(queue["csrf_token"], self.write_headers["X-Archive-CSRF"])
+        next_page = self.client.get("/admin/agent", query_string={
+            "format": "json", "after": queue["next_cursor"],
+        }).json
+        self.assertEqual([job["label"] for job in next_page["jobs"]], ["B"])
+        with self.client.get(job["pdf_url"]) as response:
+            self.assertEqual(len(PdfReader(BytesIO(response.data)).pages), 1)
+        self.assertFalse((self.data / ".problem-html").exists())
+
+        payload = {"statement_html": "<p>Finished statement.</p>", "source_sha256": "stale"}
+        self.assertEqual(self.client.patch(job["update_url"], json=payload, headers=self.write_headers).status_code, 409)
+        payload["source_sha256"] = job["source_sha256"]
+        self.assertEqual(self.client.patch(job["update_url"], json=payload, headers=self.write_headers).status_code, 200)
+        remaining = self.client.get("/admin/agent?format=json").json
+        self.assertEqual([job["label"] for job in remaining["jobs"]], ["B"])
+        self.assertIsNone(remaining["next_cursor"])
+
     def test_problem_page_generates_and_reads_cached_html(self):
         shutil.copyfile(PDF, self.data / "booklet.pdf")
         self.sign_in()

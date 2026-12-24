@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="archive-csrf" content="{{ csrf_token }}">
+  <title>Agent jobs · ICPC Archive</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="header">
+    <div class="frame header-inner">
+      <a class="brand" href="{{ url_for('admin') }}">ICPC Archive</a>
+      <a class="button secondary" href="{{ url_for('agent_jobs', format='json') }}">Get next job as JSON</a>
+    </div>
+  </header>
+  <main class="frame contest-detail">
+    <h1>Agent jobs</h1>
+    <section class="coverage-panel" aria-labelledby="agent-instructions">
+      <h2 id="agent-instructions">Convert a PDF statement to HTML</h2>
+      <ol>
+        {% for instruction in instructions %}<li>{{ instruction }}</li>{% endfor %}
+      </ol>
+    </section>
+    <section class="coverage-panel" aria-labelledby="agent-pending">
+      <h2 id="agent-pending">Pending statements</h2>
+      {% if jobs %}
+        <ul class="contest-problems">
+          {% for job in jobs %}
+            <li>
+              {{ job.contest_title }} · Problem {{ job.label }}{% if job.title %} · {{ job.title }}{% endif %}
+              <a class="pdf-link" href="{{ job.pdf_url }}">Open PDF ↗</a>
+            </li>
+          {% endfor %}
+        </ul>
+        {% if next_cursor %}
+          <a class="button secondary" href="{{ url_for('agent_jobs', after=next_cursor, limit=limit) }}">Next page</a>
+        {% endif %}
+      {% else %}
+        <p>No pending statements with a local problem PDF on this page.</p>
+      {% endif %}
+    </section>
+  </main>
+</body>
+</html>
