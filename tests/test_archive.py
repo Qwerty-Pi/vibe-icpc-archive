@@ -370,6 +370,30 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual([job["label"] for job in remaining["jobs"]], ["B"])
         self.assertIsNone(remaining["next_cursor"])
 
+    def test_agent_bearer_token_works_without_admin_session(self):
+        shutil.copyfile(PDF, self.data / "booklet.pdf")
+        with patch.dict("os.environ", {"ICPC_AGENT_TOKEN": "test-agent-token"}):
+            client = self.make_client()
+        url = "/admin/agent?format=json"
+        headers = {"X-Archive-Agent-Token": "test-agent-token"}
+        self.assertEqual(client.get(url, headers={"X-Archive-Agent-Token": "wrong-token"}).status_code, 401)
+        response = client.get(url, headers=headers)
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("Set-Cookie", response.headers)
+        self.assertIsNone(response.json["csrf_token"])
+        self.assertIn("X-Archive-Agent-Token", response.json["instructions"][0])
+        job, = response.json["jobs"]
+        self.assertEqual(client.get(job["pdf_url"]).status_code, 401)
+        with client.get(job["pdf_url"], headers=headers) as pdf:
+            self.assertEqual(pdf.status_code, 200)
+            self.assertEqual(len(PdfReader(BytesIO(pdf.data)).pages), 1)
+        payload = {"statement_html": "<p>Finished by an agent.</p>", "source_sha256": job["source_sha256"]}
+        self.assertEqual(client.patch(job["update_url"], json=payload).status_code, 401)
+        self.assertEqual(client.patch(job["update_url"], json=payload, headers=headers).status_code, 200)
+        self.assertEqual(client.get(url, headers=headers).json["jobs"], [])
+        self.assertEqual(client.get("/admin/api/contests", headers=headers).status_code, 401)
+        self.assertEqual(client.delete(f"/admin/api/contests/{job['contest_id']}", headers=headers).status_code, 401)
+
     def test_problem_page_generates_and_reads_cached_html(self):
         shutil.copyfile(PDF, self.data / "booklet.pdf")
         self.sign_in()

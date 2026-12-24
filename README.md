@@ -53,15 +53,21 @@ The script stores one HTML fragment per detected problem under `.problem-html/` 
 - `GET /api/contests/{contest_id}/problems/{label}` returns `contest_id`, `label`, `title`, `statement_html`, and `pdf_url`. The HTML is a MathJax-ready fragment or `null` when no transcription is available.
 - `PATCH /admin/api/contests/{contest_id}/problems/{label}` accepts JSON such as `{"statement_html":"<p>Updated statement.</p>"}` and returns the updated statement. The fragment accepts text-only `p`, `h3`, and `pre` elements without attributes. Use MathJax delimiters inside paragraph text.
 
-Both endpoints follow the archive's sign-in settings. PATCH requires the same session cookie and write headers as other admin endpoints. Edits are tied to the current PDF. Running the parser again for that PDF regenerates its saved HTML.
+The read endpoint follows the archive's sign-in settings. PATCH accepts an admin session with write headers or the scoped agent token below. Edits are tied to the current PDF. Running the parser again for that PDF regenerates its saved HTML.
 
 ## Agent jobs
 
-Open `/admin/agent` in a signed-in browser to see pending PDF-to-HTML jobs and the conversion instructions. An agent can use the same session to request `GET /admin/agent?format=json` and receive the instructions, the next job, and a CSRF token. The endpoint also accepts `Accept: application/json`.
+Open `/admin/agent` in a signed-in browser to see pending jobs and conversion instructions. For agent access without a session, set `ICPC_AGENT_TOKEN` on the server and send it as `X-Archive-Agent-Token: <token>` on each request. Set it in `/etc/icpc/admin.env` on the VPS and restart `icpc.service`.
 
-1. Download the job's `pdf_url` using the session cookie.
+```sh
+curl -H "X-Archive-Agent-Token: $ICPC_AGENT_TOKEN" 'https://your-archive/admin/agent?format=json'
+```
+
+The token grants access to the queue, problem-only PDFs, and HTML statement updates. For session-based clients, send the existing session cookie and use the returned CSRF token on writes.
+
+1. Download the job's `pdf_url` using the same credentials.
 2. Follow the returned `instructions` to transcribe the statement.
-3. Send `{"statement_html":"<p>Transcribed statement.</p>","source_sha256":"…"}` to the job's `update_url` using PATCH. Copy `source_sha256` from the job. Send `Content-Type: application/json`, `X-Archive-Request: 1`, and `X-Archive-CSRF` set to the returned `csrf_token`.
+3. Send `{"statement_html":"<p>Transcribed statement.</p>","source_sha256":"…"}` to the job's `update_url` using PATCH. Copy `source_sha256` from the job. Send `Content-Type: application/json`. Session-based clients also send `X-Archive-Request: 1` and `X-Archive-CSRF` set to the returned `csrf_token`.
 4. Fetch the queue again. The updated problem drops out of the queue.
 
 The queue shows indexed problems with local PDFs and without a nonempty saved HTML statement. Listing and downloading jobs leave them pending. `limit` accepts 1–50, and `after` accepts the returned `next_cursor` for pagination. Jobs are listed without being reserved for a particular agent.

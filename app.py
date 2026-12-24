@@ -13,7 +13,7 @@ from pathlib import Path
 from secrets import token_urlsafe
 from uuid import uuid4
 
-from flask import Flask, abort, jsonify, redirect, render_template, request, send_file, session, url_for
+from flask import Flask, abort, g, jsonify, redirect, render_template, request, send_file, session, url_for
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 from problem_html import html_path, problem_html, read_html, save_html, source_digest, validate_html
@@ -32,6 +32,7 @@ ID_PATTERN = re.compile(r"[a-z0-9]+(?:[-_][a-z0-9]+)*")
 YEAR_PATTERN = re.compile(r"\b(?:19|20)\d{2}\b")
 FILE_LIMIT = 25 * 1024 * 1024
 BATCH_LIMIT = 30
+AGENT_ENDPOINTS = {"agent_jobs", "problem_pdf", "update_problem_statement"}
 AGENT_INSTRUCTIONS = (
     "Download the problem-only PDF using pdf_url and use it as the source for the transcription.",
     "Preserve the statement, constraints, input, output, examples, and notes in order. "
@@ -40,8 +41,7 @@ AGENT_INSTRUCTIONS = (
     r"Use <h3> for section headings, <p> for prose, and <pre> for sample data. "
     r"Use \(…\) for inline math and \[…\] for display math. "
     "Escape HTML special characters in text and use elements without attributes.",
-    "Send a JSON object with statement_html and source_sha256 to update_url using PATCH. "
-    "Use the same signed-in session, X-Archive-Request: 1, and X-Archive-CSRF set to csrf_token.",
+    "Send a JSON object with statement_html and source_sha256 to update_url using PATCH.",
     "Fetch the queue again after a successful update. An empty jobs array means no pending work after the current cursor.",
 )
 
@@ -177,6 +177,7 @@ def create_app(data_dir=None):
         SECRET_KEY=os.environ.get("ICPC_SECRET_KEY"),
         ADMIN_USERNAME=os.environ.get("ICPC_ADMIN_USERNAME", "archive"),
         ADMIN_PASSWORD_HASH=os.environ.get("ICPC_ADMIN_PASSWORD_HASH"),
+        AGENT_TOKEN=os.environ.get("ICPC_AGENT_TOKEN"),
         SESSION_COOKIE_NAME="icpc_session",
         SESSION_COOKIE_PATH="/",
         SESSION_COOKIE_HTTPONLY=True,
@@ -361,6 +362,12 @@ def create_app(data_dir=None):
     def protect_admin():
         if request.endpoint in {"admin_login", "static"}:
             return
+        if request.endpoint in AGENT_ENDPOINTS:
+            supplied = request.headers.get("X-Archive-Agent-Token", "")
+            token = app.config["AGENT_TOKEN"]
+            if supplied and supplied.isascii() and token and token.isascii() and compare_digest(supplied, token):
+                g.agent_token_authenticated = True
+                return
         is_api = request.path.startswith("/admin/api/")
         if not admin_signed_in():
             if (is_api or request.path.startswith("/api/")
@@ -704,13 +711,20 @@ def create_app(data_dir=None):
             jobs.pop()
             last = jobs[-1]
             next_cursor = f"{last['contest_id']}/{last['label']}"
-        csrf = session.setdefault("csrf", token_urlsafe(32))
+        if g.get("agent_token_authenticated"):
+            csrf = None
+            auth_instruction = "Send the same X-Archive-Agent-Token header with every agent request."
+        else:
+            csrf = session.setdefault("csrf", token_urlsafe(32))
+            auth_instruction = ("Use the same signed-in session. On PATCH, send X-Archive-Request: 1 "
+                                "and set X-Archive-CSRF to csrf_token.")
+        instructions = (auth_instruction, *AGENT_INSTRUCTIONS)
         if as_json:
-            response = jsonify(instructions=AGENT_INSTRUCTIONS, jobs=jobs,
+            response = jsonify(instructions=instructions, jobs=jobs,
                                csrf_token=csrf, next_cursor=next_cursor)
             response.vary.add("Accept")
             return response
-        return render_template("agent.html", instructions=AGENT_INSTRUCTIONS, jobs=jobs,
+        return render_template("agent.html", instructions=instructions, jobs=jobs,
                                csrf_token=csrf, next_cursor=next_cursor, limit=limit)
 
     @app.get("/contests/<contest_id>")
