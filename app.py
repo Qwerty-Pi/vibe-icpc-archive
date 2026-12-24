@@ -413,7 +413,7 @@ def create_app(data_dir=None):
 
     @app.before_request
     def protect_admin():
-        if request.endpoint in {"admin_login", "static"}:
+        if request.endpoint in {"admin_login", "redirect_agent_prompt", "static"}:
             return
         supplied = request.headers.get("X-Archive-Agent-Token", "")
         if request.endpoint in AGENT_ENDPOINTS and supplied and supplied.isascii():
@@ -603,6 +603,10 @@ def create_app(data_dir=None):
                 row.update(private_copy=True, statement_id=key)
             if key := saved_document_id(row["id"], source_id, aliases, tutorials):
                 row.update(tutorial_pdf=True, tutorial_id=key)
+            if row.get("local_id") or row.get("private_copy"):
+                local_id = row.get("local_id")
+                problem_contest_id = renames.get(local_id, local_id) if local_id else row["id"]
+                row["html_coverage_url"] = url_for("statement_coverage", contest_id=problem_contest_id)
         rows.sort(key=lambda row: (-(row["year"] or 0), row["title"].casefold(), row["id"]))
         years = sorted({row["year"] for row in rows if row["year"]}, reverse=True)
         for row in rows:
@@ -611,6 +615,28 @@ def create_app(data_dir=None):
         areas = sorted({row.get("area") or "Unassigned" for row in rows})
         return jsonify(rows=rows, years=years, areas=areas, tiers=list(REGIONS), level_labels=LEVEL_LABELS, series=catalog["series"],
                        summary=coverage_summary(rows), private_count=len(saved), tutorial_count=len(tutorials))
+
+    @app.get("/admin/api/coverage/contests/<contest_id>/statements")
+    def statement_coverage(contest_id):
+        entry, _, path = contest_documents(contest_id)
+        indexed = titled_problems(contest_id, path)
+        if not indexed:
+            return jsonify(problems=[], finished=0, total=0)
+        try:
+            digest = statement_digest(path)
+        except OSError:
+            abort(404)
+        with database() as db:
+            finished = {row["label"] for row in db.execute(
+                "SELECT label FROM finished_statements WHERE contest_id = ? AND digest = ?", (entry["id"], digest)
+            )}
+        problems = [
+            {"label": label, "finished_statement": label in finished,
+             "url": url_for("problem_page", contest_id=entry["id"], label=label)}
+            for label, _, _, _ in indexed
+        ]
+        return jsonify(problems=problems, finished=sum(problem["finished_statement"] for problem in problems),
+                       total=len(problems))
 
     def archive_entries(include_all=False):
         sync_directory()
@@ -780,6 +806,10 @@ def create_app(data_dir=None):
         return row["formatting"] if row else DEFAULT_STATEMENT_PROMPT
 
     @app.route("/admin/prompt", methods=["GET", "POST"])
+    def redirect_agent_prompt():
+        return redirect(url_for("edit_agent_prompt"), code=308)
+
+    @app.route("/admin/agent/prompt", methods=["GET", "POST"])
     def edit_agent_prompt():
         if request.method == "POST":
             if not valid_csrf(request.form.get("csrf")):

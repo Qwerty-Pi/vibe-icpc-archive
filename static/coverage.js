@@ -6,6 +6,14 @@ let coverage;
 let loaded = false;
 let progressSignature;
 let refreshing = false;
+const statementCoverage = new Map();
+const statementObserver = new IntersectionObserver((entries) => {
+  for (const entry of entries) {
+    if (!entry.isIntersecting) continue;
+    statementObserver.unobserve(entry.target);
+    showStatementCoverage(entry.target);
+  }
+});
 
 function tag(name, value) {
   const part = document.createElement(name);
@@ -24,7 +32,8 @@ function link(label, url) {
 }
 
 async function request(path) {
-  const response = await fetch("/admin/api/" + path, {cache: "no-store"});
+  const url = path.startsWith("/") ? path : "/admin/api/" + path;
+  const response = await fetch(url, {cache: "no-store"});
   if (response.status === 401) location.assign("/admin/login");
   if (!response.ok) throw new Error("Could not load coverage.");
   return response.json();
@@ -58,6 +67,36 @@ function chooseOptions(control, labels, first, before) {
   if (before !== undefined && (before === "" || labels.map(String).includes(before))) control.value = before;
 }
 
+async function showStatementCoverage(cell) {
+  const url = cell.dataset.coverageUrl;
+  if (!statementCoverage.has(url)) statementCoverage.set(url, request(url));
+  try {
+    const status = await statementCoverage.get(url);
+    if (!status.total) {
+      cell.textContent = "No indexed problems";
+      return;
+    }
+    const details = tag("details");
+    const list = tag("ul");
+    list.className = "coverage-statement-list";
+    for (const problem of status.problems) {
+      const row = tag("li");
+      row.append(link("Problem " + problem.label, problem.url),
+        document.createTextNode(problem.finished_statement ? " · Finished" : " · Unfinished"));
+      list.append(row);
+    }
+    details.append(tag("summary", `${status.finished}/${status.total} finished`), list);
+    cell.replaceChildren(details);
+  } catch {
+    statementCoverage.delete(url);
+    const retry = tag("button", "Retry HTML status");
+    retry.type = "button";
+    retry.className = "button secondary";
+    retry.addEventListener("click", () => showStatementCoverage(cell));
+    cell.replaceChildren(retry);
+  }
+}
+
 function render() {
   if (!coverage) return;
   const year = $("coverage-year").value;
@@ -85,9 +124,10 @@ function render() {
   const summary = coverage.summary.pdf;
   $("table-summary").textContent = `${rows.length} shown · ${coverage.private_count || 0} saved statements · ${coverage.tutorial_count || 0} tutorials · ${summary["Hosted PDF"] || 0} hosted · ${summary["External PDF"] || 0} external · ${summary["PDF not found"] || 0} without a known PDF · ${summary["Source unavailable"] || 0} with unavailable sources`;
   const table = $("coverage-rows");
+  statementObserver.disconnect();
   if (!rows.length) {
     const empty = tag("td", "No contests match these filters.");
-    empty.colSpan = 5;
+    empty.colSpan = 6;
     const row = tag("tr");
     row.append(empty);
     table.replaceChildren(row);
@@ -106,9 +146,12 @@ function render() {
     if (!url && item.problem_source) pdf.append(tag("br"), link("Other problem source", item.problem_source));
     const existence = tag("td", item.existence);
     if (item.unconfirmed_details?.length) existence.append(tag("small", "Unconfirmed: " + item.unconfirmed_details.join(", ")));
-    row.append(title, tag("td", coverage.level_labels[item.region] || "Practice"), tag("td", item.area || "—"), existence, pdf);
+    const html = tag("td", item.html_coverage_url ? "Loading…" : "—");
+    if (item.html_coverage_url) html.dataset.coverageUrl = item.html_coverage_url;
+    row.append(title, tag("td", coverage.level_labels[item.region] || "Practice"), tag("td", item.area || "—"), existence, pdf, html);
     return row;
   }));
+  for (const cell of table.querySelectorAll("[data-coverage-url]")) statementObserver.observe(cell);
 }
 
 function regionName(row) {
@@ -188,6 +231,7 @@ async function refresh() {
     if (!loaded || signature !== progressSignature) {
       updateLog(progress);
       coverage = await request("coverage");
+      statementCoverage.clear();
       const year = $("coverage-year");
       if (coverage.years.length) {
         const latest = coverage.rows.find((row) => row.year && row.existence === "Documented");
@@ -210,5 +254,9 @@ async function refresh() {
 
 filters.forEach((id) => $(id).addEventListener(id === "coverage-search" ? "input" : "change", render));
 $("matrix-tier").addEventListener("change", renderMatrix);
+window.addEventListener("focus", () => {
+  statementCoverage.clear();
+  render();
+});
 refresh();
 setInterval(refresh, 4000);

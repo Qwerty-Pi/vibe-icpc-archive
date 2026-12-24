@@ -150,6 +150,10 @@ class ArchiveTests(unittest.TestCase):
         coverage = {row["id"]: row for row in coverage_data["rows"]}
         self.assertEqual(coverage["unknown-2005"]["pdf_status"], "PDF not found")
         self.assertEqual(coverage["nwerc-2025"]["pdf_status"], "Hosted PDF")
+        self.assertNotIn("html_coverage_url", coverage["euc-2025"])
+        html_status = self.client.get(coverage["nwerc-2025"]["html_coverage_url"]).json
+        self.assertEqual((html_status["finished"], html_status["total"]), (0, 1))
+        self.assertFalse(html_status["problems"][0]["finished_statement"])
 
         mirror = self.data / "mirrors"
         mirror.mkdir()
@@ -400,6 +404,12 @@ class ArchiveTests(unittest.TestCase):
         remaining = self.client.get("/admin/agent?format=json").json
         self.assertEqual([job["label"] for job in remaining["jobs"]], ["B"])
         self.assertIsNone(remaining["next_cursor"])
+        coverage_url = f"/admin/api/coverage/contests/{job['contest_id']}/statements"
+        self.assertEqual(self.make_client().get(coverage_url).status_code, 401)
+        coverage = self.client.get(coverage_url).json
+        self.assertEqual((coverage["finished"], coverage["total"]), (1, 2))
+        self.assertEqual([(row["label"], row["finished_statement"]) for row in coverage["problems"]],
+                         [("A", True), ("B", False)])
 
         problem_url = f"/contests/{job['contest_id']}/problems/A"
         toggle_url = f"/admin{problem_url}/finished"
@@ -414,6 +424,7 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(self.client.get("/admin/agent?format=json").json["jobs"][0]["label"], "A")
         statement = self.client.get(f"/api{problem_url}").json
         self.assertFalse(statement["finished_statement"])
+        self.assertEqual(self.client.get(coverage_url).json["finished"], 0)
         self.assertEqual(statement["statement_html"], payload["statement_html"])
         form["finished_statement"] = "true"
         self.assertEqual(self.client.post(toggle_url, data=form).status_code, 303)
@@ -421,7 +432,8 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(self.client.get("/admin/agent?format=json").json["jobs"][0]["label"], "B")
 
     def test_admin_can_edit_statement_formatting_instructions(self):
-        url = "/admin/prompt"
+        url = "/admin/agent/prompt"
+        self.assertEqual(self.client.get("/admin/prompt").location, url)
         self.assertEqual(self.client.get(url).location, "/admin/login?next=edit_agent_prompt")
         self.sign_in()
         page = self.client.get(url)
@@ -439,6 +451,7 @@ class ArchiveTests(unittest.TestCase):
         prompt = self.client.get("/admin/agent").get_data(as_text=True)
         self.assertIn(formatting, unescape(prompt))
         self.assertIn("X-Archive-Agent-Token", prompt)
+        self.assertIn('href="/admin/agent/prompt"', prompt)
         queue = self.client.get("/admin/agent?format=json").json
         self.assertIn(formatting, queue["instructions"])
         self.assertNotIn("Preserve the statement, constraints", " ".join(queue["instructions"]))
