@@ -312,20 +312,45 @@ class ArchiveTests(unittest.TestCase):
         for width in (100, 200, 300, 400):
             writer.add_blank_page(width, 600)
         writer.add_outline_item("Problem A: First", 1)
-        writer.add_outline_item("Problem B: Second", 3)
-        writer.write(self.data / "test-booklet.pdf")
+        writer.add_outline_item("Problem B: A $k^2$ Title", 3)
+        writer.write(self.data / "kyrgyzstan-2026.pdf")
 
-        endpoint = "/api/contests/test-booklet/problems"
+        endpoint = "/api/contests/kyrgyzstan-2026/problems"
         self.assertEqual(self.client.get(f"{endpoint}/A/pdf").status_code, 401)
         self.sign_in()
-        page = self.client.get("/contests/test-booklet/problems/A")
+        page = self.client.get("/contests/kyrgyzstan-2026/problems/A")
         self.assertIn(f'src="{endpoint}/A/pdf"'.encode(), page.data)
+        self.assertIn(rb"The \(n^2 + 1\) Conjecture", page.data)
+        self.assertIn(b"MathJax", page.data)
+        contest_page = self.client.get("/contests/kyrgyzstan-2026")
+        self.assertIn(rb"A \(k^2\) Title", contest_page.data)
+        self.assertIn(b"MathJax", contest_page.data)
         for label, expected in [("A", [200, 300]), ("B", [400])]:
             with self.client.get(f"{endpoint}/{label}/pdf") as response:
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(response.mimetype, "application/pdf")
                 self.assertEqual([page.mediabox.width for page in PdfReader(BytesIO(response.data)).pages], expected)
         self.assertEqual(self.client.get(f"{endpoint}/C/pdf").status_code, 404)
+
+    def test_problem_page_generates_and_reads_cached_html(self):
+        shutil.copyfile(PDF, self.data / "booklet.pdf")
+        self.sign_in()
+        contest, = self.client.get("/api/contests").json
+        url = f"/contests/{contest['id']}/problems/A"
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"MathJax", response.data)
+        self.assertIn(b"A route has checkpoints", response.data)
+        self.assertIn(b"<h3>Sample input</h3>", response.data)
+        self.assertIn(b"<pre>4</pre>", response.data)
+        self.assertNotIn(b"SAMPLE PROBLEMSET", response.data)
+        cached, = (self.data / ".problem-html").glob("*/problem-A.html")
+        cached.write_text("<p>Edited statement</p>", encoding="utf-8")
+        self.assertIn(b"<p>Edited statement</p>", self.client.get(url).data)
+        cached.write_text("<p onload='bad()'>Unsafe</p>", encoding="utf-8")
+        response = self.client.get(url)
+        self.assertNotIn(b"onload", response.data)
+        self.assertIn(b"A route has checkpoints", response.data)
 
     def test_open_contest_uses_curated_metadata_and_attribution(self):
         folder = self.data / "open"

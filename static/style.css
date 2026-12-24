@@ -185,4 +185,6 @@ dialog::backdrop{background:#28231ed0}
 
 .contest-problems { list-style: none; padding: 0; margin: 0; }
 .contest-problems a { display: block; padding-block: .5rem; }
+.problem-text { margin-top: 1.5rem; overflow-wrap: anywhere; }
+.problem-text pre { overflow-x: auto; padding: 0.75rem; border: 1px solid var(--line); border-radius: 6px; }
 .problem-statement { display: block; width: 100%; min-height: 70vh; margin-top: 1rem; border: 0; }

@@ -15,6 +15,7 @@ from uuid import uuid4
 from flask import Flask, abort, jsonify, redirect, render_template, request, send_file, session, url_for
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
+from problem_html import problem_html
 from problem_index import extract_problem, problem_index
 from werkzeug.security import check_password_hash
 
@@ -153,6 +154,7 @@ def create_app(data_dir=None):
     data = Path(data_dir or os.environ.get("ICPC_DATA_DIR") or ROOT / "data").resolve()
     data.mkdir(parents=True, exist_ok=True)
     manifest = json.loads((ROOT / "data" / "open-contests.json").read_text(encoding="utf-8"))
+    problem_titles = read_json(ROOT / "data", "problem-title-sources.json", {})
     open_contests = {f"open/{entry['id']}.pdf": entry for entry in manifest}
     uploads = data / ".uploads"
     uploads.mkdir(exist_ok=True)
@@ -627,18 +629,26 @@ def create_app(data_dir=None):
             statement = entry.get("pdf_url")
         return entry, statement, path
 
+    def titled_problems(contest_id, path):
+        titles = problem_titles.get(contest_id, {}).get("titles", {})
+        return tuple(
+            (label, re.sub(r"(?<!\\)\$([^$\n]+)\$", r"\\(\1\\)", titles.get(label, title or "")), start, end)
+            for label, title, start, end in problem_index(path)
+        ) if path else ()
+
     @app.get("/contests/<contest_id>")
     def contest_page(contest_id):
         entry, statement, path = contest_documents(contest_id)
-        problems = problem_index(path) if path else ()
+        problems = titled_problems(contest_id, path)
         return render_template("contest.html", contest=entry, statement=statement,
-                               problems=problems, level_labels=LEVEL_LABELS)
+                               problems=problems, level_labels=LEVEL_LABELS,
+                               has_title_math=any(r"\(" in title for _, title, _, _ in problems))
 
     def get_problem(contest_id, label):
         if not re.fullmatch(r"[A-Z]", label):
             abort(404)
         entry, _, path = contest_documents(contest_id)
-        problems = problem_index(path) if path else ()
+        problems = titled_problems(contest_id, path)
         problem = next((problem for problem in problems if problem[0] == label), None)
         if problem is None:
             abort(404)
@@ -646,8 +656,13 @@ def create_app(data_dir=None):
 
     @app.get("/contests/<contest_id>/problems/<label>")
     def problem_page(contest_id, label):
-        entry, _, (_, title, _, _) = get_problem(contest_id, label)
-        return render_template("problem.html", contest=entry, label=label, title=title,
+        entry, path, (_, title, start, end) = get_problem(contest_id, label)
+        try:
+            html = problem_html(data, path, label, start, end)
+        except (OSError, ValueError, IndexError, PdfReadError):
+            app.logger.warning("Could not transcribe %s problem %s", contest_id, label, exc_info=True)
+            html = None
+        return render_template("problem.html", contest=entry, label=label, title=title, statement_html=html,
                                statement=url_for("problem_pdf", contest_id=contest_id, label=label))
 
     @app.get("/api/contests/<contest_id>/problems/<label>/pdf")

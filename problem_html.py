@@ -1,0 +1,125 @@
+"""Extract and cache a readable HTML transcription of a problem's PDF pages."""
+
+import re
+from hashlib import sha256
+from html import escape
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+from textwrap import dedent
+from xml.etree import ElementTree
+
+from markupsafe import Markup
+from pypdf import PdfReader
+
+SECTION = re.compile(
+    r"(?:input(?: and output)?|output|constraints|notes?|explanation|"
+    r"(?:sample|example)\s+(?:input|output)(?:\s+\d+)?|"
+    r"(?:input|output)\s+(?:sample|example)(?:\s+\d+)?)\s*:?",
+    re.IGNORECASE,
+)
+TERM = r"(?:[A-Za-z]|\d+)(?:\^(?:\d+|[A-Za-z]))?"
+RELATION = r"<=|>=|!=|[≤≥≠<>]"
+COMPARISON = re.compile(rf"(?<![\w.]){TERM}(?:\s*(?:{RELATION})\s*{TERM})+(?![\w.])")
+OPERATORS = {"≤": r"\le ", "≥": r"\ge ", "≠": r"\ne ", "<=": r"\le ", ">=": r"\ge ", "!=": r"\ne "}
+BLOCK_TAGS = {"h3", "p", "pre"}
+
+
+def math_text(text):
+    def format_comparison(match):
+        expression = re.sub(RELATION, lambda operator: OPERATORS.get(operator[0], operator[0]), match[0])
+        expression = re.sub(r"\^(\w+)", r"^{\1}", expression)
+        return r"\(" + expression + r"\)"
+
+    return escape(COMPARISON.sub(format_comparison, text))
+
+
+def transcribe(pdf, start, end, label):
+    blocks, lines = [], []
+    sample = False
+
+    def flush():
+        if not lines:
+            return
+        if sample:
+            text = dedent("\n".join(lines)).strip("\n")
+            if text:
+                blocks.append("<pre>" + escape(text) + "</pre>")
+        else:
+            blocks.append("<p>" + math_text(" ".join(line.strip() for line in lines)) + "</p>")
+        lines.clear()
+
+    for number in range(start, end):
+        text = pdf.pages[number].extract_text(extraction_mode="layout") or ""
+        for line in text.splitlines():
+            stripped = line.strip()
+            if not stripped:
+                if sample and lines:
+                    lines.append("")
+                else:
+                    flush()
+                continue
+            if re.fullmatch(rf"Problem\s+{label}(?:[.:\-–].*)?", stripped, re.IGNORECASE):
+                continue
+            if SECTION.fullmatch(stripped):
+                flush()
+                heading = stripped.rstrip(":")
+                blocks.append("<h3>" + escape(heading) + "</h3>")
+                words = heading.lower().split()
+                sample = "sample" in words or "example" in words
+            else:
+                lines.append(line.rstrip())
+        flush()
+    return "\n".join(blocks)
+
+
+def source_digest(stream):
+    digest = sha256()
+    for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+        digest.update(chunk)
+    stream.seek(0)
+    return digest.hexdigest()
+
+
+def html_path(data, digest, label):
+    return data / ".problem-html" / digest / f"problem-{label}.html"
+
+
+def read_html(path):
+    """Allow only text in the block elements the exporter produces."""
+    try:
+        root = ElementTree.fromstring("<article>" + path.read_text(encoding="utf-8") + "</article>")
+    except (OSError, ValueError, ElementTree.ParseError):
+        return None
+    if (root.text or "").strip() or any(
+        node.tag not in BLOCK_TAGS or node.attrib or len(node) or (node.tail or "").strip()
+        for node in root
+    ):
+        return None
+    return Markup("\n".join(ElementTree.tostring(node, encoding="unicode") for node in root if node.text))
+
+
+def save_html(path, html):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    stream = NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False)
+    temporary = Path(stream.name)
+    try:
+        with stream:
+            stream.write(html)
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def problem_html(data, source, label, start, end):
+    with source.open("rb") as stream:
+        path = html_path(data, source_digest(stream), label)
+        cached = read_html(path)
+        if cached is not None:
+            return cached
+        html = transcribe(PdfReader(stream), start, end, label)
+    try:
+        save_html(path, html)
+    except OSError:
+        # The statement is still readable on deployments with a read-only data directory.
+        pass
+    return Markup(html)

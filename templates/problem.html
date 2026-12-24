@@ -3,10 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Problem {{ label }}{% if title %} · {{ title }}{% endif %} · {{ contest.title }}</title>
+  <title>Problem {{ label }}{% if title %} · {{ title|replace("\\(", "")|replace("\\)", "") }}{% endif %} · {{ contest.title }}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  {% if statement_html or '\\(' in title %}{% include "mathjax.html" %}{% endif %}
 </head>
-<body>
+<body class="mathjax-ignore">
   <header class="header">
     <div class="frame header-inner">
       <a class="brand" href="{{ url_for('home') }}">ICPC Archive</a>
@@ -15,9 +16,15 @@
   <main class="frame contest-detail">
     <a class="pdf-link" href="{{ url_for('contest_page', contest_id=contest.id) }}">← {{ contest.title }}</a>
     <article class="coverage-panel" aria-labelledby="problem-title">
-      <h1 id="problem-title">Problem {{ label }}{% if title %} · {{ title }}{% endif %}</h1>
+      <h1 id="problem-title" class="mathjax-process">Problem {{ label }}{% if title %} · {{ title }}{% endif %}</h1>
       <a class="pdf-link" href="{{ statement }}" target="_blank" rel="noopener">Open problem PDF ↗</a>
-      <iframe class="problem-statement" src="{{ statement }}" title="Statement for Problem {{ label }}"></iframe>
+      {% if statement_html %}
+      <section class="problem-text mathjax-process" aria-labelledby="statement-title">
+        <h2 id="statement-title">Statement</h2>
+        {{ statement_html }}
+      </section>
+      {% endif %}
+      <iframe class="problem-statement" src="{{ statement }}" title="Statement PDF for Problem {{ label }}"></iframe>
     </article>
   </main>
 </body>

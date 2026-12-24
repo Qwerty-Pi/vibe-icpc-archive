@@ -2,6 +2,7 @@ __pycache__/
 .venv/
 data/.archive.sqlite3*
 data/.uploads/
+data/.problem-html/
 
 /data/open/
 
