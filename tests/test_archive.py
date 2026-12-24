@@ -317,6 +317,7 @@ class ArchiveTests(unittest.TestCase):
 
         endpoint = "/api/contests/kyrgyzstan-2026/problems"
         self.assertEqual(self.client.get(f"{endpoint}/A/pdf").status_code, 401)
+        self.assertEqual(self.client.get(f"{endpoint}/A").status_code, 401)
         self.sign_in()
         page = self.client.get("/contests/kyrgyzstan-2026/problems/A")
         self.assertIn(f'src="{endpoint}/A/pdf"'.encode(), page.data)
@@ -331,6 +332,8 @@ class ArchiveTests(unittest.TestCase):
                 self.assertEqual(response.mimetype, "application/pdf")
                 self.assertEqual([page.mediabox.width for page in PdfReader(BytesIO(response.data)).pages], expected)
         self.assertEqual(self.client.get(f"{endpoint}/C/pdf").status_code, 404)
+        self.assertEqual(self.client.get(f"{endpoint}/C").status_code, 404)
+        self.assertIsNone(self.client.get(f"{endpoint}/A").json["statement_html"])
 
     def test_problem_page_generates_and_reads_cached_html(self):
         shutil.copyfile(PDF, self.data / "booklet.pdf")
@@ -351,6 +354,23 @@ class ArchiveTests(unittest.TestCase):
         response = self.client.get(url)
         self.assertNotIn(b"onload", response.data)
         self.assertIn(b"A route has checkpoints", response.data)
+
+        api_url = f"/api{url}"
+        admin_url = f"/admin{api_url}"
+        original = self.client.get(api_url).json
+        self.assertEqual(original["title"], "Checkpoint Hops")
+        self.assertEqual(original["pdf_url"], f"{api_url}/pdf")
+        self.assertIn("<pre>4</pre>", original["statement_html"])
+        updated = {"statement_html": r"<p>New statement with \(n^2\).</p>"}
+        self.assertEqual(self.client.patch(admin_url, json=updated).status_code, 403)
+        invalid = self.client.patch(admin_url, headers=self.write_headers,
+                                    json={"statement_html": "<p onclick='bad()'>Unsafe</p>"})
+        self.assertEqual(invalid.status_code, 400)
+        reply = self.client.patch(admin_url, headers=self.write_headers, json=updated)
+        self.assertEqual(reply.status_code, 200)
+        self.assertEqual(reply.json["statement_html"], updated["statement_html"])
+        self.assertEqual(self.client.get(api_url).json, reply.json)
+        self.assertIn(updated["statement_html"].encode(), self.client.get(url).data)
 
     def test_open_contest_uses_curated_metadata_and_attribution(self):
         folder = self.data / "open"

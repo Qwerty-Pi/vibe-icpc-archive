@@ -15,7 +15,7 @@ from uuid import uuid4
 from flask import Flask, abort, jsonify, redirect, render_template, request, send_file, session, url_for
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
-from problem_html import problem_html
+from problem_html import html_path, problem_html, save_html, source_digest, validate_html
 from problem_index import extract_problem, problem_index
 from werkzeug.security import check_password_hash
 
@@ -654,16 +654,40 @@ def create_app(data_dir=None):
             abort(404)
         return entry, path, problem
 
+    def statement_html(contest_id, path, label, start, end):
+        try:
+            return problem_html(data, path, label, start, end) or None
+        except (OSError, ValueError, IndexError, PdfReadError):
+            app.logger.warning("Could not transcribe %s problem %s", contest_id, label, exc_info=True)
+            return None
+
     @app.get("/contests/<contest_id>/problems/<label>")
     def problem_page(contest_id, label):
         entry, path, (_, title, start, end) = get_problem(contest_id, label)
-        try:
-            html = problem_html(data, path, label, start, end)
-        except (OSError, ValueError, IndexError, PdfReadError):
-            app.logger.warning("Could not transcribe %s problem %s", contest_id, label, exc_info=True)
-            html = None
+        html = statement_html(contest_id, path, label, start, end)
         return render_template("problem.html", contest=entry, label=label, title=title, statement_html=html,
                                statement=url_for("problem_pdf", contest_id=contest_id, label=label))
+
+    def problem_response(contest_id, label, title, html):
+        return jsonify(contest_id=contest_id, label=label, title=title, statement_html=html,
+                       pdf_url=url_for("problem_pdf", contest_id=contest_id, label=label))
+
+    @app.get("/api/contests/<contest_id>/problems/<label>")
+    def problem_statement(contest_id, label):
+        _, path, (_, title, start, end) = get_problem(contest_id, label)
+        return problem_response(contest_id, label, title, statement_html(contest_id, path, label, start, end))
+
+    @app.patch("/admin/api/contests/<contest_id>/problems/<label>")
+    def update_problem_statement(contest_id, label):
+        _, path, (_, title, _, _) = get_problem(contest_id, label)
+        payload = request.get_json(silent=True)
+        html = payload.get("statement_html") if isinstance(payload, dict) else None
+        if not isinstance(html, str) or not (html := validate_html(html)):
+            raise Invalid("Provide statement_html with text inside <p>, <h3>, or <pre> elements.")
+        with path.open("rb") as stream:
+            target = html_path(data, source_digest(stream), label)
+        save_html(target, html)
+        return problem_response(contest_id, label, title, html)
 
     @app.get("/api/contests/<contest_id>/problems/<label>/pdf")
     def problem_pdf(contest_id, label):

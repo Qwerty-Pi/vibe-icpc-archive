@@ -84,11 +84,11 @@ def html_path(data, digest, label):
     return data / ".problem-html" / digest / f"problem-{label}.html"
 
 
-def read_html(path):
+def validate_html(html):
     """Allow only text in the block elements the exporter produces."""
     try:
-        root = ElementTree.fromstring("<article>" + path.read_text(encoding="utf-8") + "</article>")
-    except (OSError, ValueError, ElementTree.ParseError):
+        root = ElementTree.fromstring("<article>" + html + "</article>")
+    except (ValueError, ElementTree.ParseError):
         return None
     if (root.text or "").strip() or any(
         node.tag not in BLOCK_TAGS or node.attrib or len(node) or (node.tail or "").strip()
@@ -98,14 +98,24 @@ def read_html(path):
     return Markup("\n".join(ElementTree.tostring(node, encoding="unicode") for node in root if node.text))
 
 
-def save_html(path, html):
+def read_html(path):
+    try:
+        return validate_html(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def save_html(path, html, *, replace_existing=True):
     path.parent.mkdir(parents=True, exist_ok=True)
     stream = NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False)
     temporary = Path(stream.name)
     try:
         with stream:
             stream.write(html)
-        temporary.replace(path)
+        if replace_existing:
+            temporary.replace(path)
+        else:
+            path.hardlink_to(temporary)
     finally:
         temporary.unlink(missing_ok=True)
 
@@ -118,7 +128,11 @@ def problem_html(data, source, label, start, end):
             return cached
         html = transcribe(PdfReader(stream), start, end, label)
     try:
-        save_html(path, html)
+        save_html(path, html, replace_existing=False)
+    except FileExistsError:
+        cached = read_html(path)
+        if cached is not None:
+            return cached
     except OSError:
         # The statement is still readable on deployments with a read-only data directory.
         pass

@@ -48,6 +48,13 @@ python tools/parse_contest_pdf.py contest.pdf --data-dir data
 
 The script stores one HTML fragment per detected problem under `.problem-html/` in the archive data directory. The problem page also generates missing fragments on first view, displays them with MathJax, and includes the original problem PDF for figures and equations the text extractor cannot recover.
 
+## Problem statement API
+
+- `GET /api/contests/{contest_id}/problems/{label}` returns `contest_id`, `label`, `title`, `statement_html`, and `pdf_url`. The HTML is a MathJax-ready fragment or `null` when no transcription is available.
+- `PATCH /admin/api/contests/{contest_id}/problems/{label}` accepts JSON such as `{"statement_html":"<p>Updated statement.</p>"}` and returns the updated statement. The fragment accepts text-only `p`, `h3`, and `pre` elements without attributes. Use MathJax delimiters inside paragraph text.
+
+Both endpoints follow the archive's sign-in settings. PATCH requires the same session cookie and write headers as other admin endpoints. Edits are tied to the current PDF. Running the parser again for that PDF regenerates its saved HTML.
+
 ## GitHub Actions deployment
 
 [The workflow](.github/workflows/ci-cd.yml) tests pull requests and pushes to `main`. A passing push to `main` can deploy over SSH to the VPS. The release script checks that the tested revision is still the tip of `main`, restarts Gunicorn, and checks the local HTTP endpoint. The VPS [Nginx configuration](deploy/nginx-icpc.conf) proxies to `127.0.0.1:8000`. It rate-limits sign-in attempts. Flask requires sign-in for the catalog, downloads, and administration. Install proxy changes as root and run `nginx -t` before reloading Nginx.
