@@ -5,7 +5,7 @@ import re
 import sqlite3
 import unicodedata
 from contextlib import contextmanager
-from datetime import timedelta
+from datetime import date, timedelta
 from hmac import compare_digest
 from io import BytesIO
 from pathlib import Path
@@ -137,7 +137,14 @@ def validate(fields):
         raise Invalid("Enter a title of up to 140 characters.")
     if year and not YEAR_PATTERN.fullmatch(year):
         raise Invalid("Enter a four-digit year between 1900 and 2099.")
-    return contest_id, title, int(year) if year else None, region
+    contest_date = str(fields.get("date") or "").strip()
+    if contest_date:
+        try:
+            if date.fromisoformat(contest_date).isoformat() != contest_date:
+                raise ValueError
+        except ValueError as error:
+            raise Invalid("Enter a valid contest date in YYYY-MM-DD format.") from error
+    return contest_id, title, int(year) if year else None, region, contest_date or None
 
 
 def create_app(data_dir=None):
@@ -188,6 +195,9 @@ def create_app(data_dir=None):
             id TEXT PRIMARY KEY, title TEXT NOT NULL, year INTEGER, region TEXT NOT NULL,
             area TEXT, prefer_upload INTEGER NOT NULL DEFAULT 0
         )""")
+        for table in ("contests", "contest_metadata"):
+            if "date" not in {row["name"] for row in db.execute(f"PRAGMA table_info({table})")}:
+                db.execute(f"ALTER TABLE {table} ADD COLUMN date TEXT")
         db.execute("""CREATE TABLE IF NOT EXISTS contest_renames (
             source_id TEXT PRIMARY KEY, current_id TEXT NOT NULL UNIQUE
         )""")
@@ -291,6 +301,7 @@ def create_app(data_dir=None):
         result = {key: row[key] for key in row.keys() if key != "path"}
         source = licensed_source(row["path"])
         if source:
+            result["date"] = result.get("date") or source.get("date")
             result["attribution"] = {key: source[key] for key in ("credit", "url", "license", "license_url", "evidence_url")
                                      if key in source}
         return result
@@ -473,6 +484,8 @@ def create_app(data_dir=None):
     def apply_metadata(entry, overrides):
         if override := overrides.get(entry["id"]) or overrides.get(entry.get("local_id")):
             entry.update({field: override[field] for field in ("title", "year", "region", "area")})
+            if override["date"] is not None:
+                entry["date"] = override["date"]
 
     def saved_document_id(current_id, source_id, aliases, available):
         return next((key for key in (current_id, source_id, *aliases) if key in available), None)
@@ -550,7 +563,7 @@ def create_app(data_dir=None):
                 if contest_id in entries:
                     continue
                 entries[contest_id] = {
-                    key: row.get(key) for key in ("id", "title", "year", "region", "area", "source", "pdf_url")
+                    key: row.get(key) for key in ("id", "title", "year", "region", "area", "source", "pdf_url", "date")
                 }
         published = official_title_evidence(data)
         statement_sources = read_json(data, ".statement-research-sources.json", {})
@@ -695,8 +708,8 @@ def create_app(data_dir=None):
                     except Invalid as exc:
                         raise Invalid(f"{upload.filename}: {exc}") from exc
                     path = store_upload(content, paths)
-                    db.execute("""INSERT INTO contests (id, title, year, region, path, filename, pages)
-                        VALUES (?, ?, ?, ?, ?, ?, ?)""", (*fields, path, filename, inferred["pages"]))
+                    db.execute("""INSERT INTO contests (id, title, year, region, date, path, filename, pages)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)""", (*fields, path, filename, inferred["pages"]))
                     created.append(public(get_contest(db, contest_id)))
         except Exception:
             for path in paths:
@@ -706,7 +719,7 @@ def create_app(data_dir=None):
 
     @app.patch("/admin/api/contests/<contest_id>")
     def update(contest_id):
-        new_id, title, year, level = validate(request.form.to_dict())
+        new_id, title, year, level, contest_date = validate(request.form.to_dict())
         catalog = read_json(data, CATALOG_FILE, {"contests": []})
         editions = {row["id"]: row for row in catalog["contests"]}
         aliases = {alias: key for key, alias in OPEN_ALIASES.items() if key in editions}
@@ -814,9 +827,13 @@ def create_app(data_dir=None):
                         VALUES (?, ?, ?, ?, ?, ?, ?)""",
                         (db_id, title, year, level, path, filename, inferred["pages"]))
                 db.execute("DELETE FROM contest_metadata WHERE id = ?", (source_id,))
+                if "date" not in request.form and existing:
+                    contest_date = existing["date"]
+                elif "date" in request.form and contest_date is None:
+                    contest_date = ""
                 prefer_upload = int(bool(new_pdf or (existing and existing["prefer_upload"])))
-                db.execute("""INSERT INTO contest_metadata (id, title, year, region, area, prefer_upload)
-                    VALUES (?, ?, ?, ?, ?, ?)""", (db_id, title, year, level, area, prefer_upload))
+                db.execute("""INSERT INTO contest_metadata (id, title, year, region, area, prefer_upload, date)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)""", (db_id, title, year, level, area, prefer_upload, contest_date))
         except Exception:
             for target in [*moved.values(), *created_sidecars]:
                 target.unlink(missing_ok=True)

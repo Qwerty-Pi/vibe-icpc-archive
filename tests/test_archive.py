@@ -120,7 +120,7 @@ class ArchiveTests(unittest.TestCase):
              "pdf_url": "https://example.org/nwerc.pdf"},
             {"id": "euc-2025", "title": "ICPC Europe Championship 2025", "year": 2025,
              "region": "Super-regional", "area": "Europe", "existence": "Documented", "pdf_status": "External PDF",
-             "source": "https://example.org/euc", "pdf_url": "https://example.org/euc.pdf"},
+             "source": "https://example.org/euc", "pdf_url": "https://example.org/euc.pdf", "date": "2025-03-02"},
             {"id": "unknown-2005", "title": "Unknown 2005", "year": 2005, "region": "Regional",
              "existence": "Unconfirmed", "pdf_status": "PDF not found"},
         ]
@@ -136,6 +136,11 @@ class ArchiveTests(unittest.TestCase):
         self.assertNotIn("pdf_url", public["nwerc-2025"])
         self.assertEqual(public["euc-2025"]["region"], "regional-finals")
         self.assertEqual(self.client.get("/api/contests/euc-2025").json["pdf_url"], "https://example.org/euc.pdf")
+        self.assertIn(b"<dt>Contest date</dt><dd>2025-03-02</dd>",
+                      self.client.get("/contests/euc-2025").data)
+        self.assertIn(b"<dt>Contest date</dt><dd>Unknown</dd>",
+                      self.client.get("/contests/unknown-2005").data)
+        self.assertNotIn(b"Contest date", self.client.get("/").data)
         coverage_data = self.client.get("/admin/api/coverage").json
         self.assertEqual(coverage_data["years"], [2025, 2005])
         self.assertIn("Europe", coverage_data["areas"])
@@ -309,6 +314,8 @@ class ArchiveTests(unittest.TestCase):
         contest, = self.client.get("/api/contests").get_json()
         self.assertEqual(contest["id"], "nwerc-2025")
         self.assertIn("Northwestern Europe", contest["title"])
+        self.assertIn(b"<dt>Contest date</dt><dd>2025-11-30</dd>",
+                      self.client.get("/contests/nwerc-2025").data)
         self.assertEqual(contest["region"], "regional")
         self.assertEqual(contest["attribution"]["license"], "CC BY-SA 4.0")
         self.assertEqual(contest["attribution"]["url"], "https://2025.nwerc.eu/problem-set.pdf")
@@ -323,7 +330,7 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(first["title"], "2025 ICPC World Finals")
         self.assertNotEqual(first["id"], second["id"])
 
-        first["id"] = "custom-id"
+        first.update(id="custom-id", date="2025-08-30")
         response = self.client.post("/admin/api/contests", headers=self.write_headers, data={
             "records": json.dumps([first, second]),
             "files": [self.upload("first.pdf"), self.upload("second.pdf")],
@@ -334,6 +341,17 @@ class ArchiveTests(unittest.TestCase):
             "id": "updated-id", "title": "Updated title", "year": "2025", "region": "World Finals",
         })
         self.assertEqual(response.status_code, 200)
+        self.assertIn(b"<dt>Contest date</dt><dd>2025-08-30</dd>",
+                      self.client.get("/contests/updated-id").data)
+        details = {"id": "updated-id", "title": "Updated title", "year": "2025", "region": "World Finals"}
+        for contest_date, status, expected in [("2025-02-29", 400, b"2025-08-30"),
+                                               ("2025-09-01", 200, b"2025-09-01"),
+                                               ("", 200, b"Unknown")]:
+            response = self.client.patch("/admin/api/contests/updated-id", headers=self.write_headers,
+                                         data={**details, "date": contest_date})
+            self.assertEqual(response.status_code, status)
+            self.assertIn(b"<dt>Contest date</dt><dd>" + expected + b"</dd>",
+                          self.client.get("/contests/updated-id").data)
         response = self.client.delete("/admin/api/contests/updated-id", headers=self.write_headers)
         self.assertEqual(response.status_code, 204)
 

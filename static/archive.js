@@ -293,7 +293,7 @@ function footerButtons(label) {
 
 function addFields(container, values) {
   const fields = $("#fields").content.firstElementChild.cloneNode(true);
-  for (const name of ["title", "id", "year", "region"]) {
+  for (const name of ["title", "id", "year", "date", "region"]) {
     $('[name="' + name + '"]', fields).value = values[name] ?? "";
   }
   container.append(fields);
@@ -317,12 +317,15 @@ async function finishMutation(version, message) {
 function editContest(contest) {
   const version = openDialog("Edit contest", "Update the contest details or replace its PDF.", async () => {
     const data = new FormData();
-    for (const [name, value] of Object.entries(readFields(fields))) data.append(name, value);
+    for (const [name, value] of Object.entries(readFields(fields))) {
+      if (name !== "date" || value !== initialDate) data.append(name, value);
+    }
     if (file.files.length) data.append("file", file.files[0]);
     await api("contests/" + encodeURIComponent(contest.id), { method: "PATCH", body: data });
     await finishMutation(version, "Contest updated.");
   });
   const fields = addFields(body, contest);
+  const initialDate = $('[name="date"]', fields).value;
   const areaField = element("label", "field", "Region");
   const regionInput = element("input");
   regionInput.name = "area";

@@ -125,10 +125,14 @@ def read_json(data, name, default):
             if row.get("pdf_url") and not primary.get("pdf_url"):
                 primary.update(pdf_url=row["pdf_url"], pdf_status=row["pdf_status"])
         elif key in existing:
-            existing[key].update({field: row[field] for field in ("source", "pdf_status", "problem_pdf_sources", "official_title")
+            primary = existing[key]
+            primary.update({field: row[field] for field in ("source", "pdf_status", "problem_pdf_sources", "official_title")
                                   if field in row})
         else:
             contests.append(row)
+            continue
+        if row.get("date") and not primary.get("date"):
+            primary["date"] = row["date"]
     edition_aliases = read_json(Path(__file__).resolve().parent / "data", "asia-pacific-edition-aliases.json", {})
     by_id = {row["id"]: row for row in contests}
     collapsed = set()
@@ -139,6 +143,8 @@ def read_json(data, name, default):
         primary.setdefault("document_aliases", []).append(alias)
         if duplicate.get("pdf_url") and not primary.get("pdf_url"):
             primary.update(pdf_url=duplicate["pdf_url"], pdf_status=duplicate["pdf_status"])
+        if duplicate.get("date") and not primary.get("date"):
+            primary["date"] = duplicate["date"]
         collapsed.add(alias)
     result["contests"] = [row for row in contests if row["id"] not in collapsed]
 
@@ -184,13 +190,15 @@ def catalog_entries(discovered, local):
         hosted = by_id.get(entry["id"]) or by_id.get(OPEN_ALIASES.get(entry["id"]))
         if hosted:
             hosted.setdefault("area", entry.get("area"))
+            if entry.get("date") and not hosted.get("date"):
+                hosted["date"] = entry["date"]
             if entry.get("official_title") and not hosted.get("sample"):
                 hosted["title"] = entry["official_title"]
         elif entry.get("pdf_url") and entry["existence"] != "Upcoming":
             by_id[entry["id"]] = {
                 "id": entry["id"], "title": entry["title"], "year": entry["year"],
                 "region": entry["region"], "area": entry.get("area"), "sample": 0,
-                "pdf_url": entry["pdf_url"], "source": entry["source"],
+                "pdf_url": entry["pdf_url"], "source": entry["source"], "date": entry.get("date"),
             }
     return list(by_id.values())
 

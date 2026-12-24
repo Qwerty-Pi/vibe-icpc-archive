@@ -200,6 +200,7 @@
       <label class="field wide">Contest title<input name="title" required maxlength="140" placeholder="e.g. 2024 ICPC World Finals"></label>
       <label class="field wide">Contest ID<input name="id" required maxlength="80" pattern="[a-z0-9]+((_|-)[a-z0-9]+)*" placeholder="e.g. 2024-icpc-world-finals"><small>Lowercase letters, digits, hyphens, or underscores.</small></label>
       <label class="field">Year<input name="year" type="number" min="1900" max="2099" placeholder="Optional"></label>
+      <label class="field">Contest date<input name="date" type="date"></label>
       <label class="field">Contest level<select name="region">{% for region, label in regions.items() %}<option value="{{ region }}">{{ label }}</option>{% endfor %}</select></label>
     </div>
   </template>
