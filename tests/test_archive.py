@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from pypdf import PdfReader, PdfWriter
 from werkzeug.security import generate_password_hash
 
 from app import create_app
@@ -305,6 +306,26 @@ class ArchiveTests(unittest.TestCase):
         with self.client.get(f"/api/contests/{contest['id']}/pdf?download=1") as response:
             self.assertIn("attachment", response.headers["Content-Disposition"])
             self.assertEqual(response.data, self.pdf)
+
+    def test_problem_reader_serves_only_the_selected_pdf_pages(self):
+        writer = PdfWriter()
+        for width in (100, 200, 300, 400):
+            writer.add_blank_page(width, 600)
+        writer.add_outline_item("Problem A: First", 1)
+        writer.add_outline_item("Problem B: Second", 3)
+        writer.write(self.data / "test-booklet.pdf")
+
+        endpoint = "/api/contests/test-booklet/problems"
+        self.assertEqual(self.client.get(f"{endpoint}/A/pdf").status_code, 401)
+        self.sign_in()
+        page = self.client.get("/contests/test-booklet/problems/A")
+        self.assertIn(f'src="{endpoint}/A/pdf"'.encode(), page.data)
+        for label, expected in [("A", [200, 300]), ("B", [400])]:
+            with self.client.get(f"{endpoint}/{label}/pdf") as response:
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.mimetype, "application/pdf")
+                self.assertEqual([page.mediabox.width for page in PdfReader(BytesIO(response.data)).pages], expected)
+        self.assertEqual(self.client.get(f"{endpoint}/C/pdf").status_code, 404)
 
     def test_open_contest_uses_curated_metadata_and_attribution(self):
         folder = self.data / "open"

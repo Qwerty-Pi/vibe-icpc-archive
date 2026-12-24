@@ -32,6 +32,14 @@ Set `ICPC_DATA_DIR` to use another data directory. Back up that whole directory,
 
 Write endpoints under `/admin/api/` require an authenticated session and the `X-Archive-Request` and `X-Archive-CSRF` headers supplied by the admin interface.
 
+## Split a contest PDF
+
+```sh
+python tools/split_contest_pdf.py contest.pdf /tmp/contest-problems
+```
+
+The script writes files such as `problem-A.pdf` using bookmarks or problem headings in a local PDF. Each range ends at the next detected problem or the end of the booklet. The archive uses the same ranges in its problem readers. Scanned pages without bookmarks or searchable headings may need OCR before splitting.
+
 ## GitHub Actions deployment
 
 [The workflow](.github/workflows/ci-cd.yml) tests pull requests and pushes to `main`. A passing push to `main` can deploy over SSH to the VPS. The release script checks that the tested revision is still the tip of `main`, restarts Gunicorn, and checks the local HTTP endpoint. The VPS [Nginx configuration](deploy/nginx-icpc.conf) proxies to `127.0.0.1:8000`. It rate-limits sign-in attempts. Flask requires sign-in for the catalog, downloads, and administration. Install proxy changes as root and run `nginx -t` before reloading Nginx.

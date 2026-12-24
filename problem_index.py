@@ -1,8 +1,10 @@
-"""Find problem headings and bookmarks in archived statements."""
+"""Find problem page ranges and extract them from archived statements."""
 import re
+from collections import Counter
 from functools import lru_cache
+from io import BytesIO
 
-from pypdf import PdfReader
+from pypdf import PdfReader, PdfWriter
 
 HEADING = re.compile(r"^Problem\s+([A-Z])(?:\s*[:.\-–]\s*(.*))?$", re.IGNORECASE)
 SHORT_HEADING = re.compile(r"^([A-Z])[.):]\s+(.+)$")
@@ -56,9 +58,11 @@ def read_index(path, size, modified, changed):
     try:
         with path.open("rb") as stream:
             pdf = PdfReader(stream)
+            page_count = len(pdf.pages)
             try:
                 for page, label, title in bookmarks(pdf, pdf.outline):
-                    problems.setdefault(label, (page, title))
+                    if page < page_count:
+                        problems.setdefault(label, (page, title))
             except Exception:
                 pass
             for number, page in enumerate(pdf.pages):
@@ -74,7 +78,23 @@ def read_index(path, size, modified, changed):
                     problems[label] = number, title
     except Exception:
         return ()
+    ordered = sorted(problems.items(), key=lambda item: item[1][0])
+    starts = [page for _, (page, _) in ordered]
+    counts = Counter(starts)
     return tuple(
-        (label, title, page + 1)
-        for label, (page, title) in sorted(problems.items(), key=lambda item: (item[1][0], item[0]))
+        (label, title, start, end)
+        for (label, (start, title)), end in zip(ordered, starts[1:] + [page_count])
+        if counts[start] == 1
     )
+
+
+def extract_problem(pdf, start, end):
+    """Write a standalone PDF for a zero-based, half-open page range."""
+    if not 0 <= start < end <= len(pdf.pages):
+        raise ValueError("Problem page range is outside the PDF.")
+    writer = PdfWriter()
+    writer.append(pdf, pages=(start, end), import_outline=False)
+    statement = BytesIO()
+    writer.write(statement)
+    statement.seek(0)
+    return statement

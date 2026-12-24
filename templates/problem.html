@@ -16,7 +16,7 @@
     <a class="pdf-link" href="{{ url_for('contest_page', contest_id=contest.id) }}">← {{ contest.title }}</a>
     <article class="coverage-panel" aria-labelledby="problem-title">
       <h1 id="problem-title">Problem {{ label }}{% if title %} · {{ title }}{% endif %}</h1>
-      <a class="pdf-link" href="{{ statement }}" target="_blank" rel="noopener">Open PDF at page {{ page }} ↗</a>
+      <a class="pdf-link" href="{{ statement }}" target="_blank" rel="noopener">Open problem PDF ↗</a>
       <iframe class="problem-statement" src="{{ statement }}" title="Statement for Problem {{ label }}"></iframe>
     </article>
   </main>

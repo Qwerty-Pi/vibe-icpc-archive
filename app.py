@@ -14,7 +14,8 @@ from uuid import uuid4
 
 from flask import Flask, abort, jsonify, redirect, render_template, request, send_file, session, url_for
 from pypdf import PdfReader
-from problem_index import problem_index
+from pypdf.errors import PdfReadError
+from problem_index import extract_problem, problem_index
 from werkzeug.security import check_password_hash
 
 from discovery import (
@@ -624,25 +625,41 @@ def create_app(data_dir=None):
             statement = url_for("pdf", contest_id=contest_id)
         else:
             statement = entry.get("pdf_url")
-        return entry, statement, problem_index(path) if path else ()
+        return entry, statement, path
 
     @app.get("/contests/<contest_id>")
     def contest_page(contest_id):
-        entry, statement, problems = contest_documents(contest_id)
+        entry, statement, path = contest_documents(contest_id)
+        problems = problem_index(path) if path else ()
         return render_template("contest.html", contest=entry, statement=statement,
                                problems=problems, level_labels=LEVEL_LABELS)
 
-    @app.get("/contests/<contest_id>/problems/<label>")
-    def problem_page(contest_id, label):
+    def get_problem(contest_id, label):
         if not re.fullmatch(r"[A-Z]", label):
             abort(404)
-        entry, statement, problems = contest_documents(contest_id)
+        entry, _, path = contest_documents(contest_id)
+        problems = problem_index(path) if path else ()
         problem = next((problem for problem in problems if problem[0] == label), None)
         if problem is None:
             abort(404)
-        _, title, page = problem
+        return entry, path, problem
+
+    @app.get("/contests/<contest_id>/problems/<label>")
+    def problem_page(contest_id, label):
+        entry, _, (_, title, _, _) = get_problem(contest_id, label)
         return render_template("problem.html", contest=entry, label=label, title=title,
-                               statement=f"{statement}#page={page}", page=page)
+                               statement=url_for("problem_pdf", contest_id=contest_id, label=label))
+
+    @app.get("/api/contests/<contest_id>/problems/<label>/pdf")
+    def problem_pdf(contest_id, label):
+        _, path, (_, _, start, end) = get_problem(contest_id, label)
+        try:
+            with path.open("rb") as stream:
+                statement = extract_problem(PdfReader(stream), start, end)
+        except (OSError, ValueError, PdfReadError):
+            abort(404)
+        return send_file(statement, mimetype="application/pdf",
+                         download_name=f"{contest_id}-problem-{label}.pdf", max_age=0)
 
     @app.get("/api/contests/<contest_id>")
     def contest(contest_id):

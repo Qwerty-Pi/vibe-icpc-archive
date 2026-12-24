@@ -46,7 +46,7 @@
       <h2 id="problems-title">Problems</h2>
       {% if problems %}
         <ol class="contest-problems">
-          {% for label, title, page in problems %}
+          {% for label, title, start, end in problems %}
             <li><a class="pdf-link" href="{{ url_for('problem_page', contest_id=contest.id, label=label) }}" target="_blank" rel="noopener">Problem {{ label }}{% if title %} · {{ title }}{% endif %}</a></li>
           {% endfor %}
         </ol>
