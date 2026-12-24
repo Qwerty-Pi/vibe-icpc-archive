@@ -473,7 +473,8 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"MathJax", response.data)
         self.assertIn(b"A route has checkpoints", response.data)
-        self.assertIn(b"<h3>Sample input</h3>", response.data)
+        self.assertIn(b'<table class="sample-table"', response.data)
+        self.assertIn(b'<th scope="col">Sample input</th><th scope="col">Sample output</th>', response.data)
         self.assertIn(b"<pre><code>4</code></pre>", response.data)
         self.assertNotIn(b"SAMPLE PROBLEMSET", response.data)
         cached, = (self.data / ".problem-html").glob("*/problem-A.html")
@@ -521,7 +522,8 @@ class ArchiveTests(unittest.TestCase):
             self.assertEqual(reply.json[field], value)
         page = self.client.get(url).data
         self.assertIn(updated["statement_html"].encode(), page)
-        self.assertIn(b"<pre><code>\n  4 &lt; 5\n</code></pre>", page)
+        self.assertRegex(page, rb"<tr>\s*<td><pre><code>\n  4 &lt; 5\n</code></pre></td>\s*"
+                               rb"<td><pre><code>5\n</code></pre></td>\s*</tr>")
         for value in header.values():
             self.assertIn(value.encode(), page)
         partial = self.client.patch(admin_url, headers=self.write_headers,
