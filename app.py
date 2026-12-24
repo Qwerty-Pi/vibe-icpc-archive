@@ -11,6 +11,7 @@ from io import BytesIO
 from itertools import islice
 from pathlib import Path
 from secrets import token_urlsafe
+from shlex import quote
 from uuid import uuid4
 
 from flask import Flask, abort, g, jsonify, redirect, render_template, request, send_file, session, url_for
@@ -724,7 +725,10 @@ def create_app(data_dir=None):
                                csrf_token=csrf, next_cursor=next_cursor)
             response.vary.add("Accept")
             return response
-        return render_template("agent.html", jobs=jobs,
+        agent_token = app.config["AGENT_TOKEN"]
+        signed_in = app.config["ADMIN_PASSWORD_HASH"] and admin_signed_in()
+        prompt_token = quote(agent_token) if signed_in and agent_token else None
+        return render_template("agent.html", jobs=jobs, prompt_token=prompt_token,
                                conversion_instructions=AGENT_INSTRUCTIONS, csrf_token=csrf,
                                next_cursor=next_cursor, limit=limit)
 

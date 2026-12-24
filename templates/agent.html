@@ -19,13 +19,23 @@
     <h1>Agent jobs</h1>
     <section class="coverage-panel" aria-labelledby="agent-prompt-title">
       <h2 id="agent-prompt-title">Terminal agent prompt</h2>
-      <p>Set <code>ICPC_AGENT_TOKEN</code> in the agent terminal’s environment, then paste this prompt into your agent.</p>
+      {% if prompt_token %}
+      <p>The prompt includes the agent token. Paste it directly into your trusted terminal agent.</p>
+      {% else %}
+      <p>Sign in as an administrator to include the configured agent token, or set <code>ICPC_AGENT_TOKEN</code> in the agent terminal.</p>
+      {% endif %}
       <textarea id="agent-prompt" class="agent-prompt" rows="10" readonly
                 aria-labelledby="agent-prompt-title" data-origin="{{ request.host_url.rstrip('/') }}">
-Complete one pending ICPC statement transcription and report the contest ID and problem label. Read the agent token from the existing ICPC_AGENT_TOKEN environment variable. If it is unavailable, stop and ask me to set it. Keep the token out of files and output.
+Complete one pending ICPC statement transcription and report the contest ID and problem label. Keep the agent token out of files and output.
 
 Use this archive origin:
 ARCHIVE_ORIGIN='{{ request.host_url.rstrip('/') }}'
+{% if prompt_token %}
+Set the agent token for the following requests:
+ICPC_AGENT_TOKEN={{ prompt_token }}
+{% else %}
+Read the agent token from the existing ICPC_AGENT_TOKEN environment variable. If it is unavailable, stop and ask me to set it.
+{% endif %}
 
 Fetch the next job:
 curl --fail-with-body --silent --show-error \

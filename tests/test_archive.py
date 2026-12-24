@@ -2,6 +2,7 @@ import json
 import re
 import shutil
 import unittest
+from html import unescape
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -396,6 +397,14 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(client.get(url, headers=headers).json["jobs"], [])
         self.assertEqual(client.get("/admin/api/contests", headers=headers).status_code, 401)
         self.assertEqual(client.delete(f"/admin/api/contests/{job['contest_id']}", headers=headers).status_code, 401)
+        self.assertNotIn(b"test-agent-token", client.get("/admin/agent", headers=headers).data)
+        self.assertNotIn(b"test-agent-token", client.get(url, headers=headers).data)
+        self.client = client
+        self.sign_in()
+        page = self.client.get("/admin/agent")
+        self.assertIn("ICPC_AGENT_TOKEN=test-agent-token", unescape(page.get_data(as_text=True)))
+        self.assertTrue(page.cache_control.no_store)
+        self.assertNotIn(b"test-agent-token", self.client.get(url).data)
 
     def test_problem_page_generates_and_reads_cached_html(self):
         shutil.copyfile(PDF, self.data / "booklet.pdf")
