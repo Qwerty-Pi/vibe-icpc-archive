@@ -413,7 +413,7 @@ def create_app(data_dir=None):
 
     @app.before_request
     def protect_admin():
-        if request.endpoint in {"admin_login", "redirect_agent_prompt", "static"}:
+        if request.endpoint in {"admin_login", "static"}:
             return
         supplied = request.headers.get("X-Archive-Agent-Token", "")
         if request.endpoint in AGENT_ENDPOINTS and supplied and supplied.isascii():
@@ -804,10 +804,6 @@ def create_app(data_dir=None):
         with database() as db:
             row = db.execute("SELECT formatting FROM agent_prompt WHERE id = 1").fetchone()
         return row["formatting"] if row else DEFAULT_STATEMENT_PROMPT
-
-    @app.route("/admin/prompt", methods=["GET", "POST"])
-    def redirect_agent_prompt():
-        return redirect(url_for("edit_agent_prompt"), code=308)
 
     @app.route("/admin/agent/prompt", methods=["GET", "POST"])
     def edit_agent_prompt():

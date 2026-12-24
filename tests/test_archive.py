@@ -433,9 +433,9 @@ class ArchiveTests(unittest.TestCase):
 
     def test_admin_can_edit_statement_formatting_instructions(self):
         url = "/admin/agent/prompt"
-        self.assertEqual(self.client.get("/admin/prompt").location, url)
         self.assertEqual(self.client.get(url).location, "/admin/login?next=edit_agent_prompt")
         self.sign_in()
+        self.assertEqual(self.client.get("/admin/prompt").status_code, 404)
         page = self.client.get(url)
         self.assertIn(b"Preserve the statement, constraints", page.data)
 
