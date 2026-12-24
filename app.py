@@ -209,6 +209,9 @@ def create_app(data_dir=None):
             sample INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         )""")
         db.execute("CREATE TABLE IF NOT EXISTS imported (path TEXT PRIMARY KEY)")
+        db.execute("""CREATE TABLE IF NOT EXISTS agent_credentials (
+            id INTEGER PRIMARY KEY CHECK (id = 1), token TEXT NOT NULL
+        )""")
         db.execute("""CREATE TABLE IF NOT EXISTS contest_metadata (
             id TEXT PRIMARY KEY, title TEXT NOT NULL, year INTEGER, region TEXT NOT NULL,
             area TEXT, prefer_upload INTEGER NOT NULL DEFAULT 0
@@ -355,6 +358,20 @@ def create_app(data_dir=None):
         expected = session.get("csrf")
         return bool(expected and token and token.isascii() and compare_digest(expected, token))
 
+    def agent_token(create=False):
+        configured = app.config["AGENT_TOKEN"]
+        if configured:
+            return configured
+        with database() as db:
+            row = db.execute("SELECT token FROM agent_credentials WHERE id = 1").fetchone()
+        if row:
+            return row["token"]
+        if create:
+            with database(write=True) as db:
+                db.execute("INSERT OR IGNORE INTO agent_credentials VALUES (1, ?)", (token_urlsafe(32),))
+                return db.execute("SELECT token FROM agent_credentials WHERE id = 1").fetchone()["token"]
+        return None
+
     def agent_json_requested():
         return (request.args.get("format") == "json"
                 or request.accept_mimetypes.best_match(["text/html", "application/json"]) == "application/json")
@@ -363,10 +380,10 @@ def create_app(data_dir=None):
     def protect_admin():
         if request.endpoint in {"admin_login", "static"}:
             return
-        if request.endpoint in AGENT_ENDPOINTS:
-            supplied = request.headers.get("X-Archive-Agent-Token", "")
-            token = app.config["AGENT_TOKEN"]
-            if supplied and supplied.isascii() and token and token.isascii() and compare_digest(supplied, token):
+        supplied = request.headers.get("X-Archive-Agent-Token", "")
+        if request.endpoint in AGENT_ENDPOINTS and supplied and supplied.isascii():
+            token = agent_token()
+            if token and token.isascii() and compare_digest(supplied, token):
                 g.agent_token_authenticated = True
                 return
         is_api = request.path.startswith("/admin/api/")
@@ -725,9 +742,8 @@ def create_app(data_dir=None):
                                csrf_token=csrf, next_cursor=next_cursor)
             response.vary.add("Accept")
             return response
-        agent_token = app.config["AGENT_TOKEN"]
         signed_in = app.config["ADMIN_PASSWORD_HASH"] and admin_signed_in()
-        prompt_header = quote(f"X-Archive-Agent-Token: {agent_token}") if signed_in and agent_token else None
+        prompt_header = quote(f"X-Archive-Agent-Token: {agent_token(create=True)}") if signed_in else None
         return render_template("agent.html", jobs=jobs, prompt_header=prompt_header,
                                conversion_instructions=AGENT_INSTRUCTIONS, csrf_token=csrf,
                                next_cursor=next_cursor, limit=limit)

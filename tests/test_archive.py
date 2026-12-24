@@ -350,7 +350,8 @@ class ArchiveTests(unittest.TestCase):
         page = self.client.get("/admin/agent")
         self.assertIn(b"Terminal agent prompt", page.data)
         self.assertIn(b"Copy prompt", page.data)
-        self.assertIn(b"X-Archive-Agent-Token: $ICPC_AGENT_TOKEN", page.data)
+        self.assertIn(b"X-Archive-Agent-Token: ", page.data)
+        self.assertNotIn(b"$ICPC_AGENT_TOKEN", page.data)
         self.assertIn(b"$ARCHIVE_ORIGIN/admin/agent?format=json", page.data)
         self.assertIn(b"Problem B", page.data)
         queue = self.client.get("/admin/agent", headers={"Accept": "application/json"}).json
@@ -373,6 +374,19 @@ class ArchiveTests(unittest.TestCase):
         remaining = self.client.get("/admin/agent?format=json").json
         self.assertEqual([job["label"] for job in remaining["jobs"]], ["B"])
         self.assertIsNone(remaining["next_cursor"])
+
+    def test_agent_prompt_provisions_a_persistent_token_without_configuration(self):
+        with patch.dict("os.environ", {"ICPC_AGENT_TOKEN": ""}):
+            self.client = self.make_client()
+            self.sign_in()
+            page = self.client.get("/admin/agent")
+            prompt = unescape(page.get_data(as_text=True))
+            token = re.search(r"-H 'X-Archive-Agent-Token: ([A-Za-z0-9_-]+)'", prompt)[1]
+            self.assertNotIn("$ICPC_AGENT_TOKEN", prompt)
+            self.assertNotIn(token, self.client.get("/admin/agent?format=json").get_data(as_text=True))
+            fresh_client = self.make_client()
+            response = fresh_client.get("/admin/agent?format=json", headers={"X-Archive-Agent-Token": token})
+            self.assertEqual(response.status_code, 200)
 
     def test_agent_bearer_token_works_without_admin_session(self):
         shutil.copyfile(PDF, self.data / "booklet.pdf")

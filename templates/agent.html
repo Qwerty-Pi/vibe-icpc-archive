@@ -6,7 +6,7 @@
   {% if csrf_token %}<meta name="archive-csrf" content="{{ csrf_token }}">{% endif %}
   <title>Agent jobs · ICPC Archive</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-  <script src="{{ url_for('static', filename='agent.js') }}" defer></script>
+  {% if prompt_header %}<script src="{{ url_for('static', filename='agent.js') }}" defer></script>{% endif %}
 </head>
 <body>
   <header class="header">
@@ -21,21 +21,15 @@
       <h2 id="agent-prompt-title">Terminal agent prompt</h2>
       {% if prompt_header %}
       <p>The prompt includes the agent token. Paste it directly into your trusted terminal agent.</p>
-      {% else %}
-      <p>Sign in as an administrator to include the configured agent token, or set <code>ICPC_AGENT_TOKEN</code> in the agent terminal.</p>
-      {% endif %}
       <textarea id="agent-prompt" class="agent-prompt" rows="10" readonly
                 aria-labelledby="agent-prompt-title" data-origin="{{ request.host_url.rstrip('/') }}">
 Complete one pending ICPC statement transcription and report the contest ID and problem label. Keep the agent token out of files and output.
 
 Use this archive origin:
 ARCHIVE_ORIGIN='{{ request.host_url.rstrip('/') }}'
-{% if not prompt_header %}
-Read the agent token from the existing ICPC_AGENT_TOKEN environment variable. If it is unavailable, stop and ask me to set it.
-{% endif %}
 Fetch the next job and reuse this exact authentication header for PDF downloads and submissions:
 curl --fail-with-body --silent --show-error \
-  -H {% if prompt_header %}{{ prompt_header }}{% else %}"X-Archive-Agent-Token: $ICPC_AGENT_TOKEN"{% endif %} \
+  -H {{ prompt_header }} \
   "$ARCHIVE_ORIGIN{{ url_for('agent_jobs', format='json') }}"
 
 If jobs is empty, report that there is no pending work. Otherwise, use the first job. Prefix its pdf_url and update_url with ARCHIVE_ORIGIN. Download its PDF to a temporary file with the same X-Archive-Agent-Token header.
@@ -46,6 +40,9 @@ Submit the transcription as statement_html and copy the job’s source_sha256 in
       </textarea>
       <button type="button" class="button secondary" id="copy-agent-prompt" hidden>Copy prompt</button>
       <span id="copy-agent-status" role="status"></span>
+      {% else %}
+      <p>Sign in as an administrator to copy a prompt with an agent token.</p>
+      {% endif %}
     </section>
     <section class="coverage-panel" aria-labelledby="agent-pending">
       <h2 id="agent-pending">Pending statements</h2>
