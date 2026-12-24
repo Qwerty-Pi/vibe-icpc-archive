@@ -17,7 +17,7 @@ from uuid import uuid4
 from flask import Flask, abort, g, jsonify, redirect, render_template, request, send_file, session, url_for
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
-from problem_html import html_path, problem_html, read_html, save_html, source_digest, validate_html
+from problem_html import html_path, problem_html, save_html, source_digest, validate_html
 from problem_index import extract_problem, problem_index
 from werkzeug.security import check_password_hash
 
@@ -211,6 +211,10 @@ def create_app(data_dir=None):
         db.execute("CREATE TABLE IF NOT EXISTS imported (path TEXT PRIMARY KEY)")
         db.execute("""CREATE TABLE IF NOT EXISTS agent_credentials (
             id INTEGER PRIMARY KEY CHECK (id = 1), token TEXT NOT NULL
+        )""")
+        db.execute("""CREATE TABLE IF NOT EXISTS finished_statements (
+            contest_id TEXT NOT NULL, digest TEXT NOT NULL, label TEXT NOT NULL,
+            PRIMARY KEY (contest_id, digest, label)
         )""")
         db.execute("""CREATE TABLE IF NOT EXISTS contest_metadata (
             id TEXT PRIMARY KEY, title TEXT NOT NULL, year INTEGER, region TEXT NOT NULL,
@@ -682,7 +686,27 @@ def create_app(data_dir=None):
             for label, title, start, end in problem_index(path)
         ) if path else ()
 
+    def statement_digest(path):
+        with path.open("rb") as stream:
+            return source_digest(stream)
+
+    def is_statement_finished(contest_id, digest, label):
+        with database() as db:
+            return db.execute("SELECT 1 FROM finished_statements WHERE contest_id = ? AND digest = ? AND label = ?",
+                              (contest_id, digest, label)).fetchone() is not None
+
+    def set_statement_finished(contest_id, digest, label, finished):
+        with database(write=True) as db:
+            if finished:
+                db.execute("INSERT OR IGNORE INTO finished_statements VALUES (?, ?, ?)",
+                           (contest_id, digest, label))
+            else:
+                db.execute("DELETE FROM finished_statements WHERE contest_id = ? AND digest = ? AND label = ?",
+                           (contest_id, digest, label))
+
     def unfinished_statements(after):
+        with database() as db:
+            finished = {tuple(row) for row in db.execute("SELECT contest_id, digest, label FROM finished_statements")}
         for entry in sorted(archive_entries(include_all=True), key=lambda entry: entry["id"]):
             contest_id = entry["id"]
             if contest_id < after[0]:
@@ -692,12 +716,11 @@ def create_app(data_dir=None):
             if not problems:
                 continue
             try:
-                with path.open("rb") as stream:
-                    digest = source_digest(stream)
+                digest = statement_digest(path)
             except OSError:
                 continue
             for label, title, _, _ in sorted(problems):
-                if (contest_id, label) <= after or read_html(html_path(data, digest, label)):
+                if (contest_id, label) <= after or (contest_id, digest, label) in finished:
                     continue
                 yield {
                     "contest_id": contest_id,
@@ -776,18 +799,37 @@ def create_app(data_dir=None):
     @app.get("/contests/<contest_id>/problems/<label>")
     def problem_page(contest_id, label):
         entry, path, (_, title, start, end) = get_problem(contest_id, label)
+        digest = statement_digest(path)
         html = statement_html(contest_id, path, label, start, end)
+        csrf = session.setdefault("csrf", token_urlsafe(32)) if admin_signed_in() else None
         return render_template("problem.html", contest=entry, label=label, title=title, statement_html=html,
-                               statement=url_for("problem_pdf", contest_id=contest_id, label=label))
+                               finished_statement=is_statement_finished(contest_id, digest, label), source_sha256=digest,
+                               csrf_token=csrf, statement=url_for("problem_pdf", contest_id=contest_id, label=label))
 
-    def problem_response(contest_id, label, title, html):
-        return jsonify(contest_id=contest_id, label=label, title=title, statement_html=html,
+    @app.post("/admin/contests/<contest_id>/problems/<label>/finished")
+    def update_statement_finished(contest_id, label):
+        if not valid_csrf(request.form.get("csrf")):
+            abort(403)
+        _, path, _ = get_problem(contest_id, label)
+        digest = statement_digest(path)
+        if request.form.get("source_sha256") != digest:
+            return jsonify(error="The source PDF changed. Reload the problem page."), 409
+        finished = request.form.get("finished_statement")
+        if finished not in {"true", "false"}:
+            raise Invalid("Send finished_statement as true or false.")
+        set_statement_finished(contest_id, digest, label, finished == "true")
+        return redirect(url_for("problem_page", contest_id=contest_id, label=label), code=303)
+
+    def problem_response(contest_id, label, title, html, finished):
+        return jsonify(contest_id=contest_id, label=label, title=title, statement_html=html, finished_statement=finished,
                        pdf_url=url_for("problem_pdf", contest_id=contest_id, label=label))
 
     @app.get("/api/contests/<contest_id>/problems/<label>")
     def problem_statement(contest_id, label):
         _, path, (_, title, start, end) = get_problem(contest_id, label)
-        return problem_response(contest_id, label, title, statement_html(contest_id, path, label, start, end))
+        digest = statement_digest(path)
+        html = statement_html(contest_id, path, label, start, end)
+        return problem_response(contest_id, label, title, html, is_statement_finished(contest_id, digest, label))
 
     @app.patch("/admin/api/contests/<contest_id>/problems/<label>")
     def update_problem_statement(contest_id, label):
@@ -796,12 +838,12 @@ def create_app(data_dir=None):
         html = payload.get("statement_html") if isinstance(payload, dict) else None
         if not isinstance(html, str) or not (html := validate_html(html)):
             raise Invalid("Provide statement_html with text inside <p>, <h3>, or <pre> elements.")
-        with path.open("rb") as stream:
-            digest = source_digest(stream)
+        digest = statement_digest(path)
         if "source_sha256" in payload and payload["source_sha256"] != digest:
             return jsonify(error="The source PDF changed. Fetch the job again."), 409
         save_html(html_path(data, digest, label), html)
-        return problem_response(contest_id, label, title, html)
+        set_statement_finished(contest_id, digest, label, True)
+        return problem_response(contest_id, label, title, html, True)
 
     @app.get("/api/contests/<contest_id>/problems/<label>/pdf")
     def problem_pdf(contest_id, label):
@@ -969,6 +1011,8 @@ def create_app(data_dir=None):
                         db.execute("DELETE FROM contest_renames WHERE source_id = ?", (source_id,))
                         if new_id != source_id:
                             db.execute("INSERT INTO contest_renames VALUES (?, ?)", (source_id, new_id))
+                if renamed:
+                    db.execute("UPDATE finished_statements SET contest_id = ? WHERE contest_id = ?", (new_id, contest_id))
                 db_id = source_id if catalog_row else new_id
                 if area is None:
                     area = existing["area"] if existing else (catalog_row or {}).get("area")
@@ -1043,6 +1087,7 @@ def create_app(data_dir=None):
                 paths.extend(row[0] for row in db.execute("SELECT path FROM contests WHERE id = ?", (key,)))
                 db.execute("DELETE FROM contests WHERE id = ?", (key,))
                 db.execute("DELETE FROM contest_metadata WHERE id = ?", (key,))
+                db.execute("DELETE FROM finished_statements WHERE contest_id = ?", (key,))
                 db.execute("DELETE FROM contest_renames WHERE source_id = ?", (key,))
         for path in paths:
             remove_managed(path)

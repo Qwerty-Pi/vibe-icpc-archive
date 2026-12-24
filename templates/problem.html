@@ -17,6 +17,20 @@
     <a class="pdf-link" href="{{ url_for('contest_page', contest_id=contest.id) }}">← {{ contest.title }}</a>
     <article class="coverage-panel" aria-labelledby="problem-title">
       <h1 id="problem-title" class="mathjax-process">Problem {{ label }}{% if title %} · {{ title }}{% endif %}</h1>
+      {% if csrf_token %}
+      <form method="post" class="problem-status"
+            action="{{ url_for('update_statement_finished', contest_id=contest.id, label=label) }}">
+        <input type="hidden" name="csrf" value="{{ csrf_token }}">
+        <input type="hidden" name="source_sha256" value="{{ source_sha256 }}">
+        <button type="submit" class="button secondary" role="switch" aria-label="Finished statement"
+                aria-checked="{{ 'true' if finished_statement else 'false' }}" name="finished_statement"
+                value="{{ 'false' if finished_statement else 'true' }}">
+          Finished statement · {{ 'Yes' if finished_statement else 'No' }}
+        </button>
+      </form>
+      {% else %}
+      <p class="problem-status">Finished statement · {{ 'Yes' if finished_statement else 'No' }}</p>
+      {% endif %}
       <a class="pdf-link" href="{{ statement }}" target="_blank" rel="noopener">Open problem PDF ↗</a>
       {% if statement_html %}
       <section class="problem-text mathjax-process" aria-labelledby="statement-title">

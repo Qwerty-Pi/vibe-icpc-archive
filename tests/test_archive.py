@@ -375,6 +375,25 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual([job["label"] for job in remaining["jobs"]], ["B"])
         self.assertIsNone(remaining["next_cursor"])
 
+        problem_url = f"/contests/{job['contest_id']}/problems/A"
+        toggle_url = f"/admin{problem_url}/finished"
+        self.assertIn(b'aria-checked="true"', self.client.get(problem_url).data)
+        form = {"source_sha256": job["source_sha256"], "finished_statement": "false"}
+        self.assertEqual(self.client.post(toggle_url, data=form).status_code, 403)
+        form["csrf"] = self.write_headers["X-Archive-CSRF"]
+        result = self.client.post(toggle_url, data=form)
+        self.assertEqual(result.status_code, 303)
+        self.assertEqual(result.location, problem_url)
+        self.assertIn(b'aria-checked="false"', self.client.get(problem_url).data)
+        self.assertEqual(self.client.get("/admin/agent?format=json").json["jobs"][0]["label"], "A")
+        statement = self.client.get(f"/api{problem_url}").json
+        self.assertFalse(statement["finished_statement"])
+        self.assertEqual(statement["statement_html"], payload["statement_html"])
+        form["finished_statement"] = "true"
+        self.assertEqual(self.client.post(toggle_url, data=form).status_code, 303)
+        self.assertTrue(self.client.get(f"/api{problem_url}").json["finished_statement"])
+        self.assertEqual(self.client.get("/admin/agent?format=json").json["jobs"][0]["label"], "B")
+
     def test_agent_prompt_provisions_a_persistent_token_without_configuration(self):
         with patch.dict("os.environ", {"ICPC_AGENT_TOKEN": ""}):
             self.client = self.make_client()
@@ -448,6 +467,7 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(original["title"], "Checkpoint Hops")
         self.assertEqual(original["pdf_url"], f"{api_url}/pdf")
         self.assertIn("<pre>4</pre>", original["statement_html"])
+        self.assertFalse(original["finished_statement"])
         updated = {"statement_html": r"<p>New statement with \(n^2\).</p>"}
         self.assertEqual(self.client.patch(admin_url, json=updated).status_code, 403)
         invalid = self.client.patch(admin_url, headers=self.write_headers,
