@@ -37,10 +37,13 @@ curl --fail-with-body --silent --show-error \
 
 If jobs is empty, report that there is no pending work. Otherwise, use the first job. Prefix its pdf_url and update_url with ARCHIVE_ORIGIN. Download its PDF to a temporary file with the same X-Archive-Agent-Token header.
 
+Problem header instructions:
+{{ header_instructions }}
+
 Statement formatting instructions:
 {{ formatting }}
 
-Submit the transcription as statement_html and copy the job’s source_sha256 into the same JSON object. PATCH update_url with Content-Type: application/json and the token header. Treat HTTP 409 as stale work and fetch the current queue. Stop after one successful submission.
+Submit the five header fields and the transcription as statement_html, then copy the job’s source_sha256 into the same JSON object. PATCH update_url with Content-Type: application/json and the token header. Treat HTTP 409 as stale work and fetch the current queue. Stop after one successful submission.
       </textarea>
       <button type="button" class="button secondary" id="copy-agent-prompt" hidden>Copy prompt</button>
       <span id="copy-agent-status" role="status"></span>

@@ -491,16 +491,37 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(original["pdf_url"], f"{api_url}/pdf")
         self.assertIn("<pre>4</pre>", original["statement_html"])
         self.assertFalse(original["finished_statement"])
-        updated = {"statement_html": r"<p>New statement with \(n^2\).</p>"}
+        self.assertIsNone(original["time_limit"])
+        header = {
+            "problem_name": "Checkpoint Hops with Limits",
+            "input_limit": "standard input",
+            "output_limit": "results.out",
+            "time_limit": "2 seconds",
+            "memory_limit": "256 MB",
+        }
+        updated = {"statement_html": r"<p>New statement with \(n^2\).</p>", **header}
         self.assertEqual(self.client.patch(admin_url, json=updated).status_code, 403)
         invalid = self.client.patch(admin_url, headers=self.write_headers,
                                     json={"statement_html": "<p onclick='bad()'>Unsafe</p>"})
         self.assertEqual(invalid.status_code, 400)
+        invalid_header = self.client.patch(admin_url, headers=self.write_headers,
+                                           json={**updated, "time_limit": [2]})
+        self.assertEqual(invalid_header.status_code, 400)
         reply = self.client.patch(admin_url, headers=self.write_headers, json=updated)
         self.assertEqual(reply.status_code, 200)
         self.assertEqual(reply.json["statement_html"], updated["statement_html"])
         self.assertEqual(self.client.get(api_url).json, reply.json)
-        self.assertIn(updated["statement_html"].encode(), self.client.get(url).data)
+        for field, value in header.items():
+            self.assertEqual(reply.json[field], value)
+        page = self.client.get(url).data
+        self.assertIn(updated["statement_html"].encode(), page)
+        for value in header.values():
+            self.assertIn(value.encode(), page)
+        partial = self.client.patch(admin_url, headers=self.write_headers,
+                                    json={"statement_html": updated["statement_html"], "output_limit": None})
+        self.assertEqual(partial.status_code, 200)
+        self.assertIsNone(partial.json["output_limit"])
+        self.assertEqual(partial.json["time_limit"], "2 seconds")
 
     def test_open_contest_uses_curated_metadata_and_attribution(self):
         folder = self.data / "open"
