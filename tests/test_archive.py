@@ -431,6 +431,52 @@ class ArchiveTests(unittest.TestCase):
         self.assertTrue(self.client.get(f"/api{problem_url}").json["finished_statement"])
         self.assertEqual(self.client.get("/admin/agent?format=json").json["jobs"][0]["label"], "B")
 
+    def test_classification_queue_uses_saved_html_and_rejects_stale_results(self):
+        shutil.copyfile(PDF, self.data / "classification.pdf")
+        self.sign_in()
+        with patch.dict("os.environ", {"ICPC_AGENT_TOKEN": "classification-test-token"}):
+            agent = self.make_client()
+        headers = {"X-Archive-Agent-Token": "classification-test-token"}
+        queue_url = "/admin/agent?queue=classification&format=json"
+        self.assertEqual(agent.get(queue_url).status_code, 401)
+        self.assertEqual(agent.get(queue_url, headers=headers).json["jobs"], [])
+        self.assertFalse((self.data / ".problem-html").exists())
+
+        contest, = self.client.get("/api/contests").json
+        api_url = f"/api/contests/{contest['id']}/problems/A"
+        statement = self.client.get(api_url).json
+        self.assertFalse(statement["finished_statement"])
+        queue = agent.get(queue_url, headers=headers).json
+        job, = queue["jobs"]
+        self.assertEqual(queue["queue"], "classification")
+        self.assertEqual(job["statement_html"], statement["statement_html"])
+        self.assertEqual(job["samples"], statement["samples"])
+        page = self.client.get("/admin/agent?queue=classification")
+        self.assertIn(b"Pending classifications", page.data)
+        self.assertIn(b"statement_sha256", page.data)
+        self.assertNotIn(b"Download its PDF to a temporary file", page.data)
+
+        submission = {
+            "source_sha256": job["source_sha256"],
+            "statement_sha256": job["statement_sha256"],
+            "tags": ["Dynamic Programming", "dynamic programming"],
+            "difficulty": "medium",
+        }
+        self.assertEqual(agent.patch(job["update_url"], json=submission).status_code, 401)
+        result = agent.patch(job["update_url"], json=submission, headers=headers)
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json["tags"], ["dynamic programming"])
+        self.assertEqual(agent.get(queue_url, headers=headers).json["jobs"], [])
+        self.assertEqual(self.client.get(api_url).json["difficulty"], "medium")
+        self.assertIn(b"<dd>dynamic programming</dd>", self.client.get(job["problem_url"]).data)
+
+        updated = self.client.patch(f"/admin{api_url}", headers=self.write_headers,
+                                    json={"statement_html": "<p>Edited statement.</p>"})
+        self.assertIsNone(updated.json["difficulty"])
+        new_job, = agent.get(queue_url, headers=headers).json["jobs"]
+        self.assertNotEqual(new_job["statement_sha256"], job["statement_sha256"])
+        self.assertEqual(agent.patch(job["update_url"], json=submission, headers=headers).status_code, 409)
+
     def test_admin_can_edit_statement_formatting_instructions(self):
         url = "/admin/agent/prompt"
         self.assertEqual(self.client.get(url).location, "/admin/login?next=edit_agent_prompt")

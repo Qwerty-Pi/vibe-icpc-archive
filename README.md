@@ -76,6 +76,12 @@ The token grants access to the queue, problem-only PDFs, and HTML statement upda
 
 The queue shows indexed problems with local PDFs whose **Finished statement** flag is off. Existing statements start unfinished, including HTML generated from a PDF. Submitting HTML through the update endpoint marks it finished. Admins can toggle the flag on the problem page. Turning it off returns the problem to the queue and preserves the saved HTML. Listing and downloading jobs leave them pending. `limit` accepts 1–50, and `after` accepts the returned `next_cursor` for pagination. Jobs are listed without being reserved for a particular agent.
 
+### Tags and difficulty
+
+Select **Tags and difficulty** on `/admin/agent`, or fetch `GET /admin/agent?queue=classification&format=json`. Each job contains the saved `statement_html`, its `statement_sha256`, the `source_sha256`, and its `update_url`. Submit a PATCH to that URL with both hashes, a `tags` array, and `difficulty` set to `easy`, `medium`, or `hard`. Use the same credentials as for transcription jobs.
+
+Classifying a saved statement removes it from this queue. Editing the HTML puts the new version back in the queue. Tags and difficulty appear on the problem page and in its statement API response.
+
 ## GitHub Actions deployment
 
 [The workflow](.github/workflows/ci-cd.yml) tests pull requests and pushes to `main`. A passing push to `main` can deploy over SSH to the VPS. The release script checks that the tested revision is still the tip of `main`, restarts Gunicorn, and checks the local HTTP endpoint. The VPS [Nginx configuration](deploy/nginx-icpc.conf) proxies to `127.0.0.1:8000`. It rate-limits sign-in attempts. Flask requires sign-in for the catalog, downloads, and administration. Install proxy changes as root and run `nginx -t` before reloading Nginx.

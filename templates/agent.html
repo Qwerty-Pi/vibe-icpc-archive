@@ -12,29 +12,42 @@
   <header class="header">
     <div class="frame header-inner">
       <a class="brand" href="{{ url_for('admin') }}">ICPC Archive</a>
-      <a class="button secondary" href="{{ url_for('agent_jobs', format='json') }}">Get next job as JSON</a>
+      <a class="button secondary" href="{{ url_for('agent_jobs', format='json', queue=queue if queue == 'classification' else None) }}">Get next job as JSON</a>
     </div>
   </header>
   <main class="frame contest-detail">
     <h1>Agent jobs</h1>
+    <nav class="agent-queues" aria-label="Agent queues">
+      <a class="button {{ 'primary' if queue == 'transcription' else 'secondary' }}"
+         href="{{ url_for('agent_jobs') }}"{% if queue == 'transcription' %} aria-current="page"{% endif %}>Statement transcription</a>
+      <a class="button {{ 'primary' if queue == 'classification' else 'secondary' }}"
+         href="{{ url_for('agent_jobs', queue='classification') }}"{% if queue == 'classification' %} aria-current="page"{% endif %}>Tags and difficulty</a>
+    </nav>
     <section class="coverage-panel" aria-labelledby="agent-prompt-title">
       <div class="section-head">
         <h2 id="agent-prompt-title">Terminal agent prompt</h2>
-        <a class="pdf-link" href="{{ url_for('edit_agent_prompt') }}">Edit formatting instructions</a>
+        {% if queue == "transcription" %}<a class="pdf-link" href="{{ url_for('edit_agent_prompt') }}">Edit formatting instructions</a>{% endif %}
       </div>
       {% if prompt_header %}
       <p>The prompt includes the agent token. Paste it directly into your trusted terminal agent.</p>
       <textarea id="agent-prompt" class="agent-prompt" rows="10" readonly
                 aria-labelledby="agent-prompt-title" data-origin="{{ request.host_url.rstrip('/') }}">
-Complete one pending ICPC statement transcription and report the contest ID and problem label. Keep the agent token out of files and output.
+{% if queue == "classification" %}Classify one pending ICPC problem and report its contest ID, label, tags, and estimated difficulty.{% else %}Complete one pending ICPC statement transcription and report the contest ID and problem label.{% endif %} Keep the agent token out of files and output.
 
 Use this archive origin:
 ARCHIVE_ORIGIN='{{ request.host_url.rstrip('/') }}'
-Fetch the next job and reuse this exact authentication header for PDF downloads and submissions:
+Fetch the next job and reuse this exact authentication header for subsequent requests:
 curl --fail-with-body --silent --show-error \
   -H {{ prompt_header }} \
-  "$ARCHIVE_ORIGIN{{ url_for('agent_jobs', format='json') }}"
+  "$ARCHIVE_ORIGIN{{ url_for('agent_jobs', format='json', queue=queue if queue == 'classification' else None) }}"
 
+{% if queue == "classification" %}
+If jobs is empty, report that there is no pending work. Otherwise, use the first job. Prefix its update_url with ARCHIVE_ORIGIN.
+
+{% for instruction in classification_instructions %}{{ instruction }}
+{% endfor %}
+Send Content-Type: application/json and the token header. Treat HTTP 409 as stale work and fetch the current queue. Stop after one successful submission.
+{% else %}
 If jobs is empty, report that there is no pending work. Otherwise, use the first job. Prefix its pdf_url and update_url with ARCHIVE_ORIGIN. Download its PDF to a temporary file with the same X-Archive-Agent-Token header.
 
 Problem header instructions:
@@ -48,6 +61,7 @@ Statement formatting instructions:
 {{ figure_instructions }}
 
 Submit the five header fields, samples, figures, and the transcription as statement_html, then copy the job’s source_sha256 into the same JSON object. PATCH update_url with Content-Type: application/json and the token header. Treat HTTP 409 as stale work and fetch the current queue. Stop after one successful submission.
+{% endif %}
       </textarea>
       <button type="button" class="button secondary" id="copy-agent-prompt" hidden>Copy prompt</button>
       <span id="copy-agent-status" role="status"></span>
@@ -56,21 +70,25 @@ Submit the five header fields, samples, figures, and the transcription as statem
       {% endif %}
     </section>
     <section class="coverage-panel" aria-labelledby="agent-pending">
-      <h2 id="agent-pending">Pending statements</h2>
+      <h2 id="agent-pending">{{ "Pending classifications" if queue == "classification" else "Pending statements" }}</h2>
       {% if jobs %}
         <ul class="contest-problems">
           {% for job in jobs %}
             <li>
               {{ job.contest_title }} · Problem {{ job.label }}{% if job.title %} · {{ job.title }}{% endif %}
+              {% if queue == "classification" %}
+              <a class="pdf-link" href="{{ job.problem_url }}">Open problem ↗</a>
+              {% else %}
               <a class="pdf-link" href="{{ job.pdf_url }}">Open PDF ↗</a>
+              {% endif %}
             </li>
           {% endfor %}
         </ul>
         {% if next_cursor %}
-          <a class="button secondary" href="{{ url_for('agent_jobs', after=next_cursor, limit=limit) }}">Next page</a>
+          <a class="button secondary" href="{{ url_for('agent_jobs', after=next_cursor, limit=limit, queue=queue if queue == 'classification' else None) }}">Next page</a>
         {% endif %}
       {% else %}
-        <p>No pending statements with a local problem PDF on this page.</p>
+        <p>{{ "No saved statements awaiting classification on this page." if queue == "classification" else "No pending statements with a local problem PDF on this page." }}</p>
       {% endif %}
     </section>
   </main>

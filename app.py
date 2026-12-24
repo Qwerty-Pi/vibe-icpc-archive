@@ -6,6 +6,7 @@ import sqlite3
 import unicodedata
 from contextlib import contextmanager
 from datetime import date, timedelta
+from hashlib import sha256
 from hmac import compare_digest
 from io import BytesIO
 from itertools import islice
@@ -34,7 +35,18 @@ ID_PATTERN = re.compile(r"[a-z0-9]+(?:[-_][a-z0-9]+)*")
 YEAR_PATTERN = re.compile(r"\b(?:19|20)\d{2}\b")
 FILE_LIMIT = 25 * 1024 * 1024
 BATCH_LIMIT = 30
-AGENT_ENDPOINTS = {"agent_jobs", "problem_pdf", "problem_figure", "update_problem_statement"}
+AGENT_ENDPOINTS = {"agent_jobs", "problem_pdf", "problem_figure", "update_problem_statement",
+                   "update_problem_classification"}
+CLASSIFICATION_DIFFICULTIES = {"easy", "medium", "hard"}
+CLASSIFICATION_INSTRUCTIONS = (
+    "Read the saved statement_html in the job. Identify the main algorithms or concepts needed for an efficient "
+    "solution, using the constraints and input/output requirements to judge its difficulty.",
+    "Submit a short list of tags such as graphs, dynamic programming, or interactive. Estimate difficulty on "
+    "the scale easy (straightforward implementation or standard technique), medium (a significant insight "
+    "or combination of techniques), or hard (advanced techniques or several non-obvious insights).",
+    "PATCH update_url with tags (an array of strings), difficulty, source_sha256, and statement_sha256. "
+    "Copy both hashes from the job."
+)
 STATEMENT_HEADER_FIELDS = ("problem_name", "input_limit", "output_limit", "time_limit", "memory_limit")
 STATEMENT_HEADER_INSTRUCTIONS = (
     "Read the header of the problem PDF and submit problem_name, input_limit, output_limit, time_limit, "
@@ -253,6 +265,11 @@ def create_app(data_dir=None):
         )""")
         db.execute("""CREATE TABLE IF NOT EXISTS statement_headers (
             contest_id TEXT NOT NULL, digest TEXT NOT NULL, label TEXT NOT NULL, fields TEXT NOT NULL,
+            PRIMARY KEY (contest_id, digest, label)
+        )""")
+        db.execute("""CREATE TABLE IF NOT EXISTS problem_classifications (
+            contest_id TEXT NOT NULL, digest TEXT NOT NULL, label TEXT NOT NULL,
+            statement_sha256 TEXT NOT NULL, tags TEXT NOT NULL, difficulty TEXT NOT NULL,
             PRIMARY KEY (contest_id, digest, label)
         )""")
         db.execute("""CREATE TABLE IF NOT EXISTS contest_metadata (
@@ -780,9 +797,26 @@ def create_app(data_dir=None):
                          (contest_id, digest, label)).fetchone()
         return dict.fromkeys(STATEMENT_HEADER_FIELDS) | (json.loads(row["fields"]) if row else {})
 
-    def unfinished_statements(after):
+    def classification_fields(db, contest_id, digest, label, html):
+        if html:
+            revision = sha256(html.encode("utf-8")).hexdigest()
+            row = db.execute("""SELECT tags, difficulty FROM problem_classifications
+                WHERE contest_id = ? AND digest = ? AND label = ? AND statement_sha256 = ?""",
+                             (contest_id, digest, label, revision)).fetchone()
+            if row:
+                return {"tags": json.loads(row["tags"]), "difficulty": row["difficulty"]}
+        return {"tags": [], "difficulty": None}
+
+    def pending_agent_jobs(queue, after):
         with database() as db:
-            finished = {tuple(row) for row in db.execute("SELECT contest_id, digest, label FROM finished_statements")}
+            if queue == "classification":
+                completed = {tuple(row) for row in db.execute(
+                    "SELECT contest_id, digest, label, statement_sha256 FROM problem_classifications"
+                )}
+            else:
+                completed = {tuple(row) for row in db.execute(
+                    "SELECT contest_id, digest, label FROM finished_statements"
+                )}
         for entry in sorted(archive_entries(include_all=True), key=lambda entry: entry["id"]):
             contest_id = entry["id"]
             if contest_id < after[0]:
@@ -796,17 +830,31 @@ def create_app(data_dir=None):
             except OSError:
                 continue
             for label, title, _, _ in sorted(problems):
-                if (contest_id, label) <= after or (contest_id, digest, label) in finished:
+                if (contest_id, label) <= after:
                     continue
-                yield {
-                    "contest_id": contest_id,
-                    "contest_title": entry["title"],
-                    "label": label,
-                    "title": title,
-                    "source_sha256": digest,
-                    "pdf_url": url_for("problem_pdf", contest_id=contest_id, label=label),
-                    "update_url": url_for("update_problem_statement", contest_id=contest_id, label=label),
-                }
+                job = {"contest_id": contest_id, "contest_title": entry["title"], "label": label,
+                       "title": title, "source_sha256": digest}
+                if queue == "classification":
+                    html = read_html(html_path(data, digest, label))
+                    if not html:
+                        continue
+                    revision = sha256(html.encode("utf-8")).hexdigest()
+                    if (contest_id, digest, label, revision) in completed:
+                        continue
+                    body, extracted_samples = split_sample_html(html)
+                    with database() as db:
+                        fields = statement_fields(db, contest_id, digest, label)
+                    job.update(statement_html=body, statement_sha256=revision,
+                               samples=fields.get("samples", extracted_samples),
+                               time_limit=fields["time_limit"], memory_limit=fields["memory_limit"],
+                               problem_url=url_for("problem_page", contest_id=contest_id, label=label),
+                               update_url=url_for("update_problem_classification", contest_id=contest_id, label=label))
+                else:
+                    if (contest_id, digest, label) in completed:
+                        continue
+                    job.update(pdf_url=url_for("problem_pdf", contest_id=contest_id, label=label),
+                               update_url=url_for("update_problem_statement", contest_id=contest_id, label=label))
+                yield job
 
     def statement_formatting_prompt():
         with database() as db:
@@ -832,6 +880,9 @@ def create_app(data_dir=None):
     @app.get("/admin/agent")
     def agent_jobs():
         as_json = agent_json_requested()
+        queue = request.args.get("queue", "transcription")
+        if queue not in {"transcription", "classification"}:
+            raise Invalid("Choose the transcription or classification queue.")
         limit = request.args.get("limit", "1" if as_json else "20")
         if not re.fullmatch(r"(?:[1-9]|[1-4][0-9]|50)", limit):
             raise Invalid("Use a limit between 1 and 50.")
@@ -843,7 +894,7 @@ def create_app(data_dir=None):
             if not ID_PATTERN.fullmatch(contest_id) or not re.fullmatch(r"[A-Z]", label):
                 raise Invalid("Use the after cursor returned by the queue.")
             after = (contest_id, label)
-        jobs = list(islice(unfinished_statements(after), limit + 1))
+        jobs = list(islice(pending_agent_jobs(queue, after), limit + 1))
         next_cursor = None
         if len(jobs) > limit:
             jobs.pop()
@@ -860,23 +911,27 @@ def create_app(data_dir=None):
             "Refer to the PDF for figures that cannot be represented in text.", ""
         )
         if as_json:
-            instructions = (
-                auth_instruction,
-                "Download the problem-only PDF using pdf_url and use it as the source for the transcription.",
-                STATEMENT_HEADER_INSTRUCTIONS,
-                STATEMENT_SAMPLE_INSTRUCTIONS,
-                formatting,
-                STATEMENT_FIGURE_INSTRUCTIONS,
-                "Send the five header fields, samples, figures, statement_html, and source_sha256 to update_url using PATCH.",
-                "Fetch the queue again after a successful update. An empty jobs array means no pending work after the current cursor.",
-            )
-            response = jsonify(instructions=instructions, jobs=jobs,
+            if queue == "classification":
+                instructions = (auth_instruction, *CLASSIFICATION_INSTRUCTIONS)
+            else:
+                instructions = (
+                    auth_instruction,
+                    "Download the problem-only PDF using pdf_url and use it as the source for the transcription.",
+                    STATEMENT_HEADER_INSTRUCTIONS,
+                    STATEMENT_SAMPLE_INSTRUCTIONS,
+                    formatting,
+                    STATEMENT_FIGURE_INSTRUCTIONS,
+                    "Send the five header fields, samples, figures, statement_html, and source_sha256 to update_url using PATCH.",
+                    "Fetch the queue again after a successful update. An empty jobs array means no pending work after the current cursor.",
+                )
+            response = jsonify(queue=queue, instructions=instructions, jobs=jobs,
                                csrf_token=csrf, next_cursor=next_cursor)
             response.vary.add("Accept")
             return response
         signed_in = app.config["ADMIN_PASSWORD_HASH"] and admin_signed_in()
         prompt_header = quote(f"X-Archive-Agent-Token: {agent_token(create=True)}") if signed_in else None
-        return render_template("agent.html", jobs=jobs, prompt_header=prompt_header,
+        return render_template("agent.html", jobs=jobs, queue=queue, prompt_header=prompt_header,
+                               classification_instructions=CLASSIFICATION_INSTRUCTIONS,
                                formatting=formatting, header_instructions=STATEMENT_HEADER_INSTRUCTIONS,
                                sample_instructions=STATEMENT_SAMPLE_INSTRUCTIONS, figure_instructions=STATEMENT_FIGURE_INSTRUCTIONS,
                                csrf_token=csrf,
@@ -924,6 +979,8 @@ def create_app(data_dir=None):
                         app.logger.warning("Could not transcribe %s problem %s", contest_id, label, exc_info=True)
                         html = None
                     fields = statement_fields(db, contest_id, digest, label)
+                    fields.update(classification_fields(db, contest_id, digest, label,
+                                                        read_html(html_path(data, digest, label))))
                     html, extracted_samples = split_sample_html(html)
                     fields.setdefault("samples", extracted_samples)
                     fields["figures"] = figure_links(contest_id, label, fields.get("figures", []))
@@ -1036,9 +1093,35 @@ def create_app(data_dir=None):
                     ON CONFLICT(contest_id, digest, label) DO UPDATE SET fields = excluded.fields""",
                            (contest_id, digest, label, json.dumps(saved)))
             set_statement_finished(db, contest_id, digest, label, True)
+            saved.update(classification_fields(db, contest_id, digest, label, read_html(target)))
         saved.setdefault("samples", [])
         saved["figures"] = figure_links(contest_id, label, saved.get("figures", []))
         return problem_response(contest_id, label, title, html or None, True, saved)
+
+    @app.patch("/admin/api/contests/<contest_id>/problems/<label>/classification")
+    def update_problem_classification(contest_id, label):
+        _, path, _ = get_problem(contest_id, label)
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            raise Invalid("Provide tags, difficulty, and both job hashes as JSON.")
+        tags = payload.get("tags")
+        if not isinstance(tags, list) or not tags or any(not isinstance(tag, str) or not tag.strip() for tag in tags):
+            raise Invalid("Provide at least one tag as an array of strings.")
+        tags = list(dict.fromkeys(" ".join(tag.lower().split()) for tag in tags))
+        difficulty = payload.get("difficulty")
+        if not isinstance(difficulty, str) or difficulty not in CLASSIFICATION_DIFFICULTIES:
+            raise Invalid("Choose easy, medium, or hard.")
+        digest = statement_digest(path)
+        with database(write=True) as db:
+            html = read_html(html_path(data, digest, label))
+            revision = sha256(html.encode("utf-8")).hexdigest() if html else None
+            if not revision or payload.get("source_sha256") != digest or payload.get("statement_sha256") != revision:
+                return jsonify(error="The saved statement changed. Fetch the classification job again."), 409
+            db.execute("""INSERT INTO problem_classifications VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(contest_id, digest, label) DO UPDATE SET
+                    statement_sha256 = excluded.statement_sha256, tags = excluded.tags, difficulty = excluded.difficulty""",
+                       (contest_id, digest, label, revision, json.dumps(tags), difficulty))
+        return jsonify(contest_id=contest_id, label=label, tags=tags, difficulty=difficulty)
 
     @app.get("/api/contests/<contest_id>/problems/<label>/figures/<int:number>.svg")
     def problem_figure(contest_id, label, number):
@@ -1228,6 +1311,7 @@ def create_app(data_dir=None):
                 if renamed:
                     db.execute("UPDATE finished_statements SET contest_id = ? WHERE contest_id = ?", (new_id, contest_id))
                     db.execute("UPDATE statement_headers SET contest_id = ? WHERE contest_id = ?", (new_id, contest_id))
+                    db.execute("UPDATE problem_classifications SET contest_id = ? WHERE contest_id = ?", (new_id, contest_id))
                 db_id = source_id if catalog_row else new_id
                 if area is None:
                     area = existing["area"] if existing else (catalog_row or {}).get("area")
@@ -1304,6 +1388,7 @@ def create_app(data_dir=None):
                 db.execute("DELETE FROM contest_metadata WHERE id = ?", (key,))
                 db.execute("DELETE FROM finished_statements WHERE contest_id = ?", (key,))
                 db.execute("DELETE FROM statement_headers WHERE contest_id = ?", (key,))
+                db.execute("DELETE FROM problem_classifications WHERE contest_id = ?", (key,))
                 db.execute("DELETE FROM contest_renames WHERE source_id = ?", (key,))
         for path in paths:
             remove_managed(path)

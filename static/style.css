@@ -200,3 +200,5 @@ dialog::backdrop{background:#28231ed0}
 .problem-statement { display: block; width: 100%; min-height: 70vh; margin-top: 1rem; border: 0; }
 
 .agent-prompt { display: block; width: 100%; box-sizing: border-box; margin-block: .75rem; padding: .75rem; border: 1px solid var(--line); border-radius: 6px; font: .875rem/1.5 var(--mono); resize: vertical; }
+
+.agent-queues { display: flex; flex-wrap: wrap; gap: .5rem; }
