@@ -10,6 +10,8 @@ from xml.etree import ElementTree
 
 from markupsafe import Markup
 
+from problem_figures import FIGURE_NUMBER
+
 SECTION = re.compile(
     r"(?:input(?: and output)?|output|constraints|notes?|explanation|"
     r"(?:sample|example)\s+(?:input|output)(?:\s+\d+)?|"
@@ -94,10 +96,13 @@ def validate_html(html):
     except (ValueError, ElementTree.ParseError):
         return None
     if (root.text or "").strip() or any(
-        node.tag not in BLOCK_TAGS or node.attrib or len(node) or (node.tail or "").strip()
+        node.attrib or len(node) or (node.tail or "").strip()
+        or (not FIGURE_NUMBER.fullmatch(node.text or "") if node.tag == "figure" else node.tag not in BLOCK_TAGS)
         for node in root
     ):
         return None
+    for node in root:
+        node.tail = None
     return Markup("\n".join(ElementTree.tostring(node, encoding="unicode") for node in root if node.text))
 
 

@@ -187,6 +187,9 @@ dialog::backdrop{background:#28231ed0}
 .contest-problems a { display: block; padding-block: .5rem; }
 .problem-status { margin-block: 0 1rem; }
 .problem-text { margin-top: 1.5rem; overflow-wrap: anywhere; }
+.problem-text figure { margin: 1rem 0; }
+.problem-text figure img { display: block; max-width: 100%; height: auto; margin-inline: auto; }
+.problem-text figcaption { margin-top: .5rem; text-align: center; color: var(--muted); }
 .problem-text pre { overflow-x: auto; padding: 0.75rem; border: 1px solid var(--line); border-radius: 6px; }
 .sample-table { width: 100%; table-layout: fixed; border-collapse: collapse; }
 .sample-table th, .sample-table td { border: 1px solid var(--line); padding: .625rem .75rem; text-align: left; vertical-align: top; }

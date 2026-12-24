@@ -14,9 +14,10 @@ from secrets import token_urlsafe
 from shlex import quote
 from uuid import uuid4
 
-from flask import Flask, abort, g, jsonify, redirect, render_template, request, send_file, session, url_for
+from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, send_file, session, url_for
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
+from problem_figures import FIGURE_MARKER, crop_figure_svg, embed_figures, validate_figures
 from problem_html import html_path, problem_html, read_html, save_html, source_digest, split_sample_html, validate_html
 from problem_index import extract_problem, problem_index
 from werkzeug.security import check_password_hash
@@ -33,7 +34,7 @@ ID_PATTERN = re.compile(r"[a-z0-9]+(?:[-_][a-z0-9]+)*")
 YEAR_PATTERN = re.compile(r"\b(?:19|20)\d{2}\b")
 FILE_LIMIT = 25 * 1024 * 1024
 BATCH_LIMIT = 30
-AGENT_ENDPOINTS = {"agent_jobs", "problem_pdf", "update_problem_statement"}
+AGENT_ENDPOINTS = {"agent_jobs", "problem_pdf", "problem_figure", "update_problem_statement"}
 STATEMENT_HEADER_FIELDS = ("problem_name", "input_limit", "output_limit", "time_limit", "memory_limit")
 STATEMENT_HEADER_INSTRUCTIONS = (
     "Read the header of the problem PDF and submit problem_name, input_limit, output_limit, time_limit, "
@@ -50,10 +51,20 @@ STATEMENT_SAMPLE_INSTRUCTIONS = (
     'and [] when the PDF has no samples. Keep sample I/O blocks and their headings out of statement_html. '
     'Keep any sample explanations in statement_html.'
 )
+STATEMENT_FIGURE_INSTRUCTIONS = (
+    'Embed every diagram or image in its original position in statement_html. '
+    'Send an ordered figures array of objects with page, bbox, alt, and optional caption. '
+    'page is one-based in the problem-only PDF. bbox is [left, top, right, bottom] with values from 0 to 1 '
+    'relative to the displayed page, measured from the top-left. Divide pixel coordinates by the rendered '
+    'page width or height to get these fractions. Include the full figure in its bounding box and put '
+    'its printed caption in caption. Insert <figure>1</figure> at the position of the first figure, '
+    '<figure>2</figure> for the second, and so on. The archive replaces the markers with lossless SVG '
+    'crops from the PDF. Use figures: [] if there are no figures.'
+)
 DEFAULT_STATEMENT_PROMPT = (
     "Preserve the statement, constraints, input, output, examples, and notes in order. "
     "Transcribe the content without solving the problem or inventing omitted details. "
-    "Refer to the PDF for figures that cannot be represented in text.\n\n"
+    "\n\n"
     r"Use <h3> for section headings, <p> for prose, and <pre> for preformatted text in the statement body. "
     r"Use \(…\) for inline math and \[…\] for display math. "
     "Escape HTML special characters in text and use elements without attributes."
@@ -811,7 +822,9 @@ def create_app(data_dir=None):
             csrf = session.setdefault("csrf", token_urlsafe(32))
             auth_instruction = ("Use the same signed-in session. On PATCH, send X-Archive-Request: 1 "
                                 "and set X-Archive-CSRF to csrf_token.")
-        formatting = statement_formatting_prompt()
+        formatting = statement_formatting_prompt().replace(
+            "Refer to the PDF for figures that cannot be represented in text.", ""
+        )
         if as_json:
             instructions = (
                 auth_instruction,
@@ -819,7 +832,8 @@ def create_app(data_dir=None):
                 STATEMENT_HEADER_INSTRUCTIONS,
                 STATEMENT_SAMPLE_INSTRUCTIONS,
                 formatting,
-                "Send the five header fields, samples, statement_html, and source_sha256 to update_url using PATCH.",
+                STATEMENT_FIGURE_INSTRUCTIONS,
+                "Send the five header fields, samples, figures, statement_html, and source_sha256 to update_url using PATCH.",
                 "Fetch the queue again after a successful update. An empty jobs array means no pending work after the current cursor.",
             )
             response = jsonify(instructions=instructions, jobs=jobs,
@@ -830,7 +844,8 @@ def create_app(data_dir=None):
         prompt_header = quote(f"X-Archive-Agent-Token: {agent_token(create=True)}") if signed_in else None
         return render_template("agent.html", jobs=jobs, prompt_header=prompt_header,
                                formatting=formatting, header_instructions=STATEMENT_HEADER_INSTRUCTIONS,
-                               sample_instructions=STATEMENT_SAMPLE_INSTRUCTIONS, csrf_token=csrf,
+                               sample_instructions=STATEMENT_SAMPLE_INSTRUCTIONS, figure_instructions=STATEMENT_FIGURE_INSTRUCTIONS,
+                               csrf_token=csrf,
                                next_cursor=next_cursor, limit=limit)
 
     @app.get("/contests/<contest_id>")
@@ -877,8 +892,10 @@ def create_app(data_dir=None):
                     fields = statement_fields(db, contest_id, digest, label)
                     html, extracted_samples = split_sample_html(html)
                     fields.setdefault("samples", extracted_samples)
+                    fields["figures"] = figure_links(contest_id, label, fields.get("figures", []))
                     statements.append({"label": label, "title": fields["problem_name"] or title,
-                                       "html": html or None, "fields": fields})
+                                       "html": html or None, "display_html": embed_figures(html, fields["figures"]),
+                                       "fields": fields})
             return digest, statements
 
     @app.get("/contests/<contest_id>/problems")
@@ -912,6 +929,12 @@ def create_app(data_dir=None):
             set_statement_finished(db, contest_id, digest, label, finished == "true")
         return redirect(url_for("problem_page", contest_id=contest_id, label=label), code=303)
 
+    def figure_links(contest_id, label, figures):
+        return [
+            {**figure, "url": url_for("problem_figure", contest_id=contest_id, label=label, number=number)}
+            for number, figure in enumerate(figures, 1)
+        ]
+
     def problem_response(contest_id, label, title, html, finished, fields):
         return jsonify(contest_id=contest_id, label=label, title=title, statement_html=html, finished_statement=finished,
                        pdf_url=url_for("problem_pdf", contest_id=contest_id, label=label), **fields)
@@ -925,11 +948,11 @@ def create_app(data_dir=None):
 
     @app.patch("/admin/api/contests/<contest_id>/problems/<label>")
     def update_problem_statement(contest_id, label):
-        _, path, (_, title, _, _) = get_problem(contest_id, label)
+        _, path, (_, title, start, end) = get_problem(contest_id, label)
         payload = request.get_json(silent=True)
         html = payload.get("statement_html") if isinstance(payload, dict) else None
         if not isinstance(html, str) or not (html := validate_html(html)):
-            raise Invalid("Provide statement_html with text inside <p>, <h3>, or <pre> elements.")
+            raise Invalid("Provide statement_html with text blocks and optional numbered <figure> markers.")
         digest = statement_digest(path)
         if "source_sha256" in payload and payload["source_sha256"] != digest:
             return jsonify(error="The source PDF changed. Fetch the job again."), 409
@@ -955,6 +978,12 @@ def create_app(data_dir=None):
         elif extracted_samples:
             fields["samples"] = extracted_samples
 
+        if "figures" in payload:
+            try:
+                fields["figures"] = validate_figures(payload["figures"], end - start)
+            except ValueError as error:
+                raise Invalid(str(error)) from error
+
         target = html_path(data, digest, label)
         with database(write=True) as db:
             saved = statement_fields(db, contest_id, digest, label)
@@ -963,6 +992,10 @@ def create_app(data_dir=None):
                 if previous_samples:
                     fields["samples"] = previous_samples
             saved.update(fields)
+            references = {int(number) for number in FIGURE_MARKER.findall(html)}
+            figure_numbers = set(range(1, len(saved.get("figures", [])) + 1))
+            if references - figure_numbers or ("figures" in fields and references != figure_numbers):
+                raise Invalid("Match the numbered <figure> markers to the figures array.")
             save_html(target, html)
             if fields:
                 db.execute("""INSERT INTO statement_headers VALUES (?, ?, ?, ?)
@@ -970,7 +1003,27 @@ def create_app(data_dir=None):
                            (contest_id, digest, label, json.dumps(saved)))
             set_statement_finished(db, contest_id, digest, label, True)
         saved.setdefault("samples", [])
+        saved["figures"] = figure_links(contest_id, label, saved.get("figures", []))
         return problem_response(contest_id, label, title, html or None, True, saved)
+
+    @app.get("/api/contests/<contest_id>/problems/<label>/figures/<int:number>.svg")
+    def problem_figure(contest_id, label, number):
+        _, path, (_, _, start, _) = get_problem(contest_id, label)
+        digest = statement_digest(path)
+        with database() as db:
+            figures = statement_fields(db, contest_id, digest, label).get("figures", [])
+        if not 1 <= number <= len(figures):
+            abort(404)
+        figure = figures[number - 1]
+        try:
+            svg = crop_figure_svg(path, start + figure["page"] - 1, figure["bbox"])
+        except (OSError, ValueError, IndexError, RuntimeError):
+            app.logger.warning("Could not crop figure %s for %s problem %s", number, contest_id, label, exc_info=True)
+            abort(404)
+        response = Response(svg, mimetype="image/svg+xml")
+        response.headers["Content-Security-Policy"] = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
 
     @app.get("/api/contests/<contest_id>/problems/<label>/pdf")
     def problem_pdf(contest_id, label):

@@ -45,7 +45,9 @@ Problem header instructions:
 Statement formatting instructions:
 {{ formatting }}
 
-Submit the five header fields, samples, and the transcription as statement_html, then copy the job’s source_sha256 into the same JSON object. PATCH update_url with Content-Type: application/json and the token header. Treat HTTP 409 as stale work and fetch the current queue. Stop after one successful submission.
+{{ figure_instructions }}
+
+Submit the five header fields, samples, figures, and the transcription as statement_html, then copy the job’s source_sha256 into the same JSON object. PATCH update_url with Content-Type: application/json and the token header. Treat HTTP 409 as stale work and fetch the current queue. Stop after one successful submission.
       </textarea>
       <button type="button" class="button secondary" id="copy-agent-prompt" hidden>Copy prompt</button>
       <span id="copy-agent-status" role="status"></span>

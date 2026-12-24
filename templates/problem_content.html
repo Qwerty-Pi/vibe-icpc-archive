@@ -9,7 +9,7 @@
       {% if problem.html %}
       <section class="problem-text mathjax-process" aria-labelledby="statement-{{ problem.label }}">
         <h{{ heading_level }} id="statement-{{ problem.label }}">Statement</h{{ heading_level }}>
-        {{ problem.html }}
+        {{ problem.display_html }}
       </section>
       {% endif %}
       {% if problem.fields.samples %}

@@ -8,6 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+import pymupdf
 from pypdf import PdfReader, PdfWriter
 from werkzeug.security import generate_password_hash
 
@@ -561,6 +562,57 @@ class ArchiveTests(unittest.TestCase):
                                     json={"statement_html": updated["statement_html"], "samples": []})
         self.assertEqual(cleared.json["samples"], [])
         self.assertEqual(self.client.get(api_url).json["samples"], [])
+
+    def test_problem_figures_crop_the_rotated_problem_pdf_and_render_inline(self):
+        with pymupdf.open() as pdf:
+            pdf.new_page()
+            page = pdf.new_page(width=400, height=200)
+            page.draw_rect((20, 20, 60, 60), color=(1, 0, 0), fill=(1, 0, 0))
+            page.draw_rect((280, 100, 320, 140), color=(0, 0, 1), fill=(0, 0, 1))
+            page.set_rotation(90)
+            pdf.set_toc([[1, "Problem A: Diagram", 2]])
+            pdf.save(self.data / "figure-contest.pdf")
+
+        self.sign_in()
+        endpoint = "/api/contests/figure-contest/problems/A"
+        admin_url = f"/admin{endpoint}"
+        image_url = f"{endpoint}/figures/1.svg"
+        self.assertEqual(self.make_client().get(image_url).status_code, 401)
+        figure = {"page": 1, "bbox": [0.65, 0, 0.95, 0.2], "alt": "Red <square>", "caption": "Figure 1"}
+        html = "<p>Before the figure.</p><figure>1</figure><p>After the figure.</p>"
+        for payload in [
+            {"statement_html": html, "figures": [{**figure, "page": 2}]},
+            {"statement_html": html, "figures": [{**figure, "bbox": [0.9, 0, 0.1, 1]}]},
+            {"statement_html": html, "figures": []},
+            {"statement_html": '<figure onclick="x()">1</figure>', "figures": [figure]},
+        ]:
+            self.assertEqual(self.client.patch(admin_url, headers=self.write_headers, json=payload).status_code, 400)
+
+        reply = self.client.patch(admin_url, headers=self.write_headers, json={
+            "statement_html": html, "figures": [figure],
+        })
+        self.assertEqual(reply.status_code, 200)
+        self.assertEqual(reply.json["figures"], [{**figure, "url": image_url}])
+        self.assertEqual(self.client.get(endpoint).json, reply.json)
+
+        for path in ("/contests/figure-contest/problems", "/contests/figure-contest/problems/A"):
+            page = self.client.get(path).data
+            self.assertIn(f'src="{image_url}"'.encode(), page)
+            self.assertIn(b'alt="Red &lt;square&gt;"', page)
+            self.assertIn(b"<figcaption>Figure 1</figcaption>", page)
+            self.assertLess(page.index(b"Before the figure."), page.index(image_url.encode()))
+            self.assertLess(page.index(image_url.encode()), page.index(b"After the figure."))
+            self.assertNotIn(b"<figure>1</figure>", page)
+
+        image = self.client.get(image_url)
+        self.assertEqual(image.mimetype, "image/svg+xml")
+        self.assertIn(b'viewBox="0 0 60 80"', image.data)
+        self.assertIn(b"<path", image.data)
+        self.assertNotIn(b"<image", image.data)
+        with pymupdf.open(stream=image.data, filetype="svg") as svg:
+            rendered = svg[0].get_pixmap()
+            self.assertEqual(rendered.pixel(30, 40), (255, 0, 0))
+        self.assertEqual(self.client.get(f"{endpoint}/figures/2.svg").status_code, 404)
 
     def test_open_contest_uses_curated_metadata_and_attribution(self):
         folder = self.data / "open"
