@@ -59,6 +59,8 @@ The read endpoint follows the archive's sign-in settings. PATCH accepts an admin
 
 Open `/admin/agent` in a signed-in browser and use **Copy prompt** to paste the instructions and literal agent token into a terminal agent. The archive generates and stores a token on the first signed-in visit if one has not been configured. To provide your own token, set `ICPC_AGENT_TOKEN` on the server. On the VPS, set it in `/etc/icpc/admin.env` and restart `icpc.service`.
 
+Edit the statement-formatting instructions at `/admin/prompt`. The archive uses the saved instructions in the copied terminal prompt and the agent jobs JSON.
+
 The token grants access to the queue, problem-only PDFs, and HTML statement updates. For session-based clients, send the existing session cookie and use the returned CSRF token on writes.
 
 1. Download the job's `pdf_url` using the same credentials.

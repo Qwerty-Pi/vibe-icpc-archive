@@ -34,16 +34,13 @@ YEAR_PATTERN = re.compile(r"\b(?:19|20)\d{2}\b")
 FILE_LIMIT = 25 * 1024 * 1024
 BATCH_LIMIT = 30
 AGENT_ENDPOINTS = {"agent_jobs", "problem_pdf", "update_problem_statement"}
-AGENT_INSTRUCTIONS = (
-    "Download the problem-only PDF using pdf_url and use it as the source for the transcription.",
+DEFAULT_STATEMENT_PROMPT = (
     "Preserve the statement, constraints, input, output, examples, and notes in order. "
     "Transcribe the content without solving the problem or inventing omitted details. "
-    "Refer to the PDF for figures that cannot be represented in text.",
+    "Refer to the PDF for figures that cannot be represented in text.\n\n"
     r"Use <h3> for section headings, <p> for prose, and <pre> for sample data. "
     r"Use \(…\) for inline math and \[…\] for display math. "
-    "Escape HTML special characters in text and use elements without attributes.",
-    "Send a JSON object with statement_html and source_sha256 to update_url using PATCH.",
-    "Fetch the queue again after a successful update. An empty jobs array means no pending work after the current cursor.",
+    "Escape HTML special characters in text and use elements without attributes."
 )
 
 
@@ -211,6 +208,9 @@ def create_app(data_dir=None):
         db.execute("CREATE TABLE IF NOT EXISTS imported (path TEXT PRIMARY KEY)")
         db.execute("""CREATE TABLE IF NOT EXISTS agent_credentials (
             id INTEGER PRIMARY KEY CHECK (id = 1), token TEXT NOT NULL
+        )""")
+        db.execute("""CREATE TABLE IF NOT EXISTS agent_prompt (
+            id INTEGER PRIMARY KEY CHECK (id = 1), formatting TEXT NOT NULL
         )""")
         db.execute("""CREATE TABLE IF NOT EXISTS finished_statements (
             contest_id TEXT NOT NULL, digest TEXT NOT NULL, label TEXT NOT NULL,
@@ -398,7 +398,7 @@ def create_app(data_dir=None):
             if request.endpoint in {"contest_page", "problem_page"}:
                 return redirect(url_for("admin_login", contest=request.view_args["contest_id"],
                                         problem=request.view_args.get("label")), code=303)
-            destination = request.endpoint if request.endpoint in {"coverage", "home", "agent_jobs"} else None
+            destination = request.endpoint if request.endpoint in {"coverage", "home", "agent_jobs", "edit_agent_prompt"} else None
             return redirect(url_for("admin_login", next=destination), code=303)
         if is_api and request.method in {"POST", "PATCH", "DELETE"}:
             if request.headers.get("X-Archive-Request") != "1":
@@ -418,7 +418,7 @@ def create_app(data_dir=None):
         if password_hash and not app.secret_key:
             return render_template("login.html", error="Administrator sign-in has not been configured."), 503
         destination = request.args.get("next")
-        if destination not in {"home", "coverage", "agent_jobs"}:
+        if destination not in {"home", "coverage", "agent_jobs", "edit_agent_prompt"}:
             destination = "admin"
         contest_id = request.args.get("contest", "")
         contest_id = contest_id if ID_PATTERN.fullmatch(contest_id) else None
@@ -732,6 +732,27 @@ def create_app(data_dir=None):
                     "update_url": url_for("update_problem_statement", contest_id=contest_id, label=label),
                 }
 
+    def statement_formatting_prompt():
+        with database() as db:
+            row = db.execute("SELECT formatting FROM agent_prompt WHERE id = 1").fetchone()
+        return row["formatting"] if row else DEFAULT_STATEMENT_PROMPT
+
+    @app.route("/admin/prompt", methods=["GET", "POST"])
+    def edit_agent_prompt():
+        if request.method == "POST":
+            if not valid_csrf(request.form.get("csrf")):
+                abort(403)
+            prompt = request.form.get("formatting", "").strip()
+            if not prompt:
+                raise Invalid("Enter statement-formatting instructions.")
+            with database(write=True) as db:
+                db.execute("""INSERT INTO agent_prompt VALUES (1, ?)
+                    ON CONFLICT(id) DO UPDATE SET formatting = excluded.formatting""", (prompt,))
+            return redirect(url_for("edit_agent_prompt", saved=1), code=303)
+        return render_template("prompt.html", formatting=statement_formatting_prompt(),
+                               csrf_token=session.setdefault("csrf", token_urlsafe(32)),
+                               saved=request.args.get("saved") == "1")
+
     @app.get("/admin/agent")
     def agent_jobs():
         as_json = agent_json_requested()
@@ -759,8 +780,15 @@ def create_app(data_dir=None):
             csrf = session.setdefault("csrf", token_urlsafe(32))
             auth_instruction = ("Use the same signed-in session. On PATCH, send X-Archive-Request: 1 "
                                 "and set X-Archive-CSRF to csrf_token.")
-        instructions = (auth_instruction, *AGENT_INSTRUCTIONS)
+        formatting = statement_formatting_prompt()
         if as_json:
+            instructions = (
+                auth_instruction,
+                "Download the problem-only PDF using pdf_url and use it as the source for the transcription.",
+                formatting,
+                "Send a JSON object with statement_html and source_sha256 to update_url using PATCH.",
+                "Fetch the queue again after a successful update. An empty jobs array means no pending work after the current cursor.",
+            )
             response = jsonify(instructions=instructions, jobs=jobs,
                                csrf_token=csrf, next_cursor=next_cursor)
             response.vary.add("Accept")
@@ -768,7 +796,7 @@ def create_app(data_dir=None):
         signed_in = app.config["ADMIN_PASSWORD_HASH"] and admin_signed_in()
         prompt_header = quote(f"X-Archive-Agent-Token: {agent_token(create=True)}") if signed_in else None
         return render_template("agent.html", jobs=jobs, prompt_header=prompt_header,
-                               conversion_instructions=AGENT_INSTRUCTIONS, csrf_token=csrf,
+                               formatting=formatting, csrf_token=csrf,
                                next_cursor=next_cursor, limit=limit)
 
     @app.get("/contests/<contest_id>")

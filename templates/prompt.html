@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Statement formatting · ICPC Archive</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="header">
+    <div class="frame header-inner">
+      <a class="brand" href="{{ url_for('admin') }}">ICPC Archive</a>
+    </div>
+  </header>
+  <main class="frame contest-detail">
+    <a class="pdf-link" href="{{ url_for('agent_jobs') }}">← Agent jobs</a>
+    <section class="coverage-panel" aria-labelledby="prompt-title">
+      <h1 id="prompt-title">Statement formatting</h1>
+      <form method="post">
+        <input type="hidden" name="csrf" value="{{ csrf_token }}">
+        <label class="field" for="formatting">Formatting instructions for all agent jobs</label>
+        <textarea class="agent-prompt" id="formatting" name="formatting" rows="12" required>{{ formatting }}</textarea>
+        <p>The statement API accepts text inside <code>&lt;h3&gt;</code>, <code>&lt;p&gt;</code>, and <code>&lt;pre&gt;</code> elements without attributes.</p>
+        <button type="submit" class="button primary">Save instructions</button>
+        {% if saved %}<span role="status">Instructions saved.</span>{% endif %}
+      </form>
+    </section>
+  </main>
+</body>
+</html>

@@ -18,7 +18,10 @@
   <main class="frame contest-detail">
     <h1>Agent jobs</h1>
     <section class="coverage-panel" aria-labelledby="agent-prompt-title">
-      <h2 id="agent-prompt-title">Terminal agent prompt</h2>
+      <div class="section-head">
+        <h2 id="agent-prompt-title">Terminal agent prompt</h2>
+        <a class="pdf-link" href="{{ url_for('edit_agent_prompt') }}">Edit formatting instructions</a>
+      </div>
       {% if prompt_header %}
       <p>The prompt includes the agent token. Paste it directly into your trusted terminal agent.</p>
       <textarea id="agent-prompt" class="agent-prompt" rows="10" readonly
@@ -34,8 +37,9 @@ curl --fail-with-body --silent --show-error \
 
 If jobs is empty, report that there is no pending work. Otherwise, use the first job. Prefix its pdf_url and update_url with ARCHIVE_ORIGIN. Download its PDF to a temporary file with the same X-Archive-Agent-Token header.
 
-{% for instruction in conversion_instructions %}- {{ instruction }}
-{% endfor %}
+Statement formatting instructions:
+{{ formatting }}
+
 Submit the transcription as statement_html and copy the job’s source_sha256 into the same JSON object. PATCH update_url with Content-Type: application/json and the token header. Treat HTTP 409 as stale work and fetch the current queue. Stop after one successful submission.
       </textarea>
       <button type="button" class="button secondary" id="copy-agent-prompt" hidden>Copy prompt</button>

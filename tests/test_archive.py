@@ -394,6 +394,29 @@ class ArchiveTests(unittest.TestCase):
         self.assertTrue(self.client.get(f"/api{problem_url}").json["finished_statement"])
         self.assertEqual(self.client.get("/admin/agent?format=json").json["jobs"][0]["label"], "B")
 
+    def test_admin_can_edit_statement_formatting_instructions(self):
+        url = "/admin/prompt"
+        self.assertEqual(self.client.get(url).location, "/admin/login?next=edit_agent_prompt")
+        self.sign_in()
+        page = self.client.get(url)
+        self.assertIn(b"Preserve the statement, constraints", page.data)
+
+        formatting = "Use <h3> for headings.\n\nPreserve the exact sample whitespace."
+        self.assertEqual(self.client.post(url, data={"formatting": formatting}).status_code, 403)
+        result = self.client.post(url, data={"formatting": formatting, "csrf": self.write_headers["X-Archive-CSRF"]})
+        self.assertEqual(result.status_code, 303)
+        self.assertIn(b"Instructions saved.", self.client.get(result.location).data)
+
+        self.client = self.make_client()
+        self.sign_in()
+        self.assertIn(formatting, unescape(self.client.get(url).get_data(as_text=True)))
+        prompt = self.client.get("/admin/agent").get_data(as_text=True)
+        self.assertIn(formatting, unescape(prompt))
+        self.assertIn("X-Archive-Agent-Token", prompt)
+        queue = self.client.get("/admin/agent?format=json").json
+        self.assertIn(formatting, queue["instructions"])
+        self.assertNotIn("Preserve the statement, constraints", " ".join(queue["instructions"]))
+
     def test_agent_prompt_provisions_a_persistent_token_without_configuration(self):
         with patch.dict("os.environ", {"ICPC_AGENT_TOKEN": ""}):
             self.client = self.make_client()
