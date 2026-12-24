@@ -727,8 +727,8 @@ def create_app(data_dir=None):
             return response
         agent_token = app.config["AGENT_TOKEN"]
         signed_in = app.config["ADMIN_PASSWORD_HASH"] and admin_signed_in()
-        prompt_token = quote(agent_token) if signed_in and agent_token else None
-        return render_template("agent.html", jobs=jobs, prompt_token=prompt_token,
+        prompt_header = quote(f"X-Archive-Agent-Token: {agent_token}") if signed_in and agent_token else None
+        return render_template("agent.html", jobs=jobs, prompt_header=prompt_header,
                                conversion_instructions=AGENT_INSTRUCTIONS, csrf_token=csrf,
                                next_cursor=next_cursor, limit=limit)
 

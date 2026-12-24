@@ -402,7 +402,9 @@ class ArchiveTests(unittest.TestCase):
         self.client = client
         self.sign_in()
         page = self.client.get("/admin/agent")
-        self.assertIn("ICPC_AGENT_TOKEN=test-agent-token", unescape(page.get_data(as_text=True)))
+        prompt_page = unescape(page.get_data(as_text=True))
+        self.assertIn("-H 'X-Archive-Agent-Token: test-agent-token'", prompt_page)
+        self.assertNotIn("$ICPC_AGENT_TOKEN", prompt_page)
         self.assertTrue(page.cache_control.no_store)
         self.assertNotIn(b"test-agent-token", self.client.get(url).data)
 

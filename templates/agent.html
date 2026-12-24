@@ -19,7 +19,7 @@
     <h1>Agent jobs</h1>
     <section class="coverage-panel" aria-labelledby="agent-prompt-title">
       <h2 id="agent-prompt-title">Terminal agent prompt</h2>
-      {% if prompt_token %}
+      {% if prompt_header %}
       <p>The prompt includes the agent token. Paste it directly into your trusted terminal agent.</p>
       {% else %}
       <p>Sign in as an administrator to include the configured agent token, or set <code>ICPC_AGENT_TOKEN</code> in the agent terminal.</p>
@@ -30,16 +30,12 @@ Complete one pending ICPC statement transcription and report the contest ID and 
 
 Use this archive origin:
 ARCHIVE_ORIGIN='{{ request.host_url.rstrip('/') }}'
-{% if prompt_token %}
-Set the agent token for the following requests:
-ICPC_AGENT_TOKEN={{ prompt_token }}
-{% else %}
+{% if not prompt_header %}
 Read the agent token from the existing ICPC_AGENT_TOKEN environment variable. If it is unavailable, stop and ask me to set it.
 {% endif %}
-
-Fetch the next job:
+Fetch the next job and reuse this exact authentication header for PDF downloads and submissions:
 curl --fail-with-body --silent --show-error \
-  -H "X-Archive-Agent-Token: $ICPC_AGENT_TOKEN" \
+  -H {% if prompt_header %}{{ prompt_header }}{% else %}"X-Archive-Agent-Token: $ICPC_AGENT_TOKEN"{% endif %} \
   "$ARCHIVE_ORIGIN{{ url_for('agent_jobs', format='json') }}"
 
 If jobs is empty, report that there is no pending work. Otherwise, use the first job. Prefix its pdf_url and update_url with ARCHIVE_ORIGIN. Download its PDF to a temporary file with the same X-Archive-Agent-Token header.
