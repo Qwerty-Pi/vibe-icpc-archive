@@ -50,11 +50,13 @@ STATEMENT_SAMPLE_INSTRUCTIONS = (
     'Preserve line breaks and spaces. Use null for a missing side, an empty string for a printed empty block, '
     'and [] when the PDF has no samples. Keep sample I/O blocks and their headings out of statement_html. '
     'Keep any sample explanations in statement_html. '
-    'For interactive samples, lay out the judge input and contestant output as a shared transcript. '
-    'For each transcript row, include an empty line in the column that has no message on that row. '
-    'Preserve leading, interior, and trailing blank lines so the two columns stay aligned. '
-    'For example, a judge line, a contestant query, and a judge reply can be encoded as '
-    r'{"input":"3\n\n1","output":"\n? 1 2\n"}. '
+    'For interactive samples, interleave judge and contestant messages in chronological order. '
+    'Read/Input is the judge-to-contestant column. Write/Output is the contestant-to-judge column. '
+    'Put each transcript line on its own row, with text only on the side that speaks on that row. '
+    'Build input and output as parallel lists of lines, placing an empty string on the silent side, '
+    'then join each list with newline characters. Preserve all leading, interior, and trailing empty rows. '
+    'For a contestant query, judge reply, and another contestant query, submit '
+    r'{"input":"\n12\n","output":"1 1 1\n\n1 1 1"}. '
     'Preserve the printed spacing of ordinary, non-interactive samples.'
 )
 STATEMENT_FIGURE_INSTRUCTIONS = (
