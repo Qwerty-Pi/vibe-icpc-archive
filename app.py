@@ -9,17 +9,17 @@ from datetime import date, timedelta
 from hashlib import sha256
 from hmac import compare_digest
 from io import BytesIO
-from itertools import islice
 from pathlib import Path
 from secrets import token_urlsafe
 from shlex import quote
+from time import monotonic
 from uuid import uuid4
 
 from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, send_file, session, url_for
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 from problem_figures import FIGURE_MARKER, crop_figure_svg, embed_figures, validate_figures
-from problem_html import html_path, problem_html, read_html, save_html, source_digest, split_sample_html, validate_html
+from problem_html import cached_source_digest, html_path, problem_html, read_html, save_html, source_digest, split_sample_html, validate_html
 from problem_index import extract_problem, problem_index
 from werkzeug.security import check_password_hash
 
@@ -37,15 +37,18 @@ FILE_LIMIT = 25 * 1024 * 1024
 BATCH_LIMIT = 30
 AGENT_ENDPOINTS = {"agent_jobs", "problem_pdf", "problem_figure", "update_problem_statement",
                    "update_problem_classification"}
+CLASSIFICATION_SCAN_SECONDS = 4
 CLASSIFICATION_DIFFICULTIES = {"easy", "medium", "hard"}
 CLASSIFICATION_INSTRUCTIONS = (
-    "Read the saved statement_html in the job. Identify the main algorithms or concepts needed for an efficient "
+    "Read the finished statement_html in the job. Identify the main algorithms or concepts needed for an efficient "
     "solution, using the constraints and input/output requirements to judge its difficulty.",
     "Submit a short list of tags such as graphs, dynamic programming, or interactive. Estimate difficulty on "
     "the scale easy (straightforward implementation or standard technique), medium (a significant insight "
     "or combination of techniques), or hard (advanced techniques or several non-obvious insights).",
     "PATCH update_url with tags (an array of strings), difficulty, source_sha256, and statement_sha256. "
-    "Copy both hashes from the job."
+    "Copy both hashes from the job.",
+    "If jobs is empty and next_cursor is present, request the same queue with after set to next_cursor. "
+    "An empty jobs array with a null next_cursor means the scan is complete."
 )
 STATEMENT_HEADER_FIELDS = ("problem_name", "input_limit", "output_limit", "time_limit", "memory_limit")
 STATEMENT_HEADER_INSTRUCTIONS = (
@@ -780,10 +783,13 @@ def create_app(data_dir=None):
         with path.open("rb") as stream:
             return source_digest(stream)
 
+    def statement_finished(db, contest_id, digest, label):
+        return db.execute("SELECT 1 FROM finished_statements WHERE contest_id = ? AND digest = ? AND label = ?",
+                          (contest_id, digest, label)).fetchone() is not None
+
     def is_statement_finished(contest_id, digest, label):
         with database() as db:
-            return db.execute("SELECT 1 FROM finished_statements WHERE contest_id = ? AND digest = ? AND label = ?",
-                              (contest_id, digest, label)).fetchone() is not None
+            return statement_finished(db, contest_id, digest, label)
 
     def set_statement_finished(db, contest_id, digest, label, finished):
         if finished:
@@ -808,33 +814,45 @@ def create_app(data_dir=None):
         return {"tags": [], "difficulty": None}
 
     def pending_agent_jobs(queue, after):
+        classification = queue == "classification"
         with database() as db:
-            if queue == "classification":
-                completed = {tuple(row) for row in db.execute(
-                    "SELECT contest_id, digest, label, statement_sha256 FROM problem_classifications"
-                )}
-            else:
-                completed = {tuple(row) for row in db.execute(
-                    "SELECT contest_id, digest, label FROM finished_statements"
-                )}
+            finished = {tuple(row) for row in db.execute("SELECT contest_id, digest, label FROM finished_statements")}
+            completed = {tuple(row) for row in db.execute(
+                "SELECT contest_id, digest, label, statement_sha256 FROM problem_classifications"
+            )} if classification else finished
+        finished_labels = {}
+        if classification:
+            if not finished:
+                return
+            for contest_id, digest, label in finished:
+                finished_labels.setdefault(contest_id, {}).setdefault(digest, set()).add(label)
+        deadline = monotonic() + CLASSIFICATION_SCAN_SECONDS
+        last_scanned = None
         for entry in sorted(archive_entries(include_all=True), key=lambda entry: entry["id"]):
             contest_id = entry["id"]
-            if contest_id < after[0]:
+            if (contest_id, "~") <= after or (classification and contest_id not in finished_labels):
                 continue
+            if classification and last_scanned and monotonic() >= deadline:
+                yield None, (last_scanned, "~")
+                return
+            last_scanned = contest_id
             _, path = contest_statement(entry)
-            problems = titled_problems(contest_id, path)
-            if not problems:
+            if not path:
                 continue
             try:
-                digest = statement_digest(path)
+                digest = cached_source_digest(path)
             except OSError:
                 continue
-            for label, title, _, _ in sorted(problems):
+            if classification:
+                candidates = [(label, "") for label in sorted(finished_labels[contest_id].get(digest, ()))]
+            else:
+                candidates = [(label, title) for label, title, _, _ in sorted(titled_problems(contest_id, path))]
+            for label, title in candidates:
                 if (contest_id, label) <= after:
                     continue
                 job = {"contest_id": contest_id, "contest_title": entry["title"], "label": label,
                        "title": title, "source_sha256": digest}
-                if queue == "classification":
+                if classification:
                     html = read_html(html_path(data, digest, label))
                     if not html:
                         continue
@@ -844,7 +862,8 @@ def create_app(data_dir=None):
                     body, extracted_samples = split_sample_html(html)
                     with database() as db:
                         fields = statement_fields(db, contest_id, digest, label)
-                    job.update(statement_html=body, statement_sha256=revision,
+                    title = fields["problem_name"] or problem_titles.get(contest_id, {}).get("titles", {}).get(label, "")
+                    job.update(title=title, statement_html=body, statement_sha256=revision,
                                samples=fields.get("samples", extracted_samples),
                                time_limit=fields["time_limit"], memory_limit=fields["memory_limit"],
                                problem_url=url_for("problem_page", contest_id=contest_id, label=label),
@@ -854,7 +873,7 @@ def create_app(data_dir=None):
                         continue
                     job.update(pdf_url=url_for("problem_pdf", contest_id=contest_id, label=label),
                                update_url=url_for("update_problem_statement", contest_id=contest_id, label=label))
-                yield job
+                yield job, (contest_id, label)
 
     def statement_formatting_prompt():
         with database() as db:
@@ -891,15 +910,23 @@ def create_app(data_dir=None):
         after = ("", "")
         if cursor:
             contest_id, _, label = cursor.partition("/")
-            if not ID_PATTERN.fullmatch(contest_id) or not re.fullmatch(r"[A-Z]", label):
+            if not ID_PATTERN.fullmatch(contest_id) or not (
+                re.fullmatch(r"[A-Z]", label) or (queue == "classification" and label == "~")
+            ):
                 raise Invalid("Use the after cursor returned by the queue.")
             after = (contest_id, label)
-        jobs = list(islice(pending_agent_jobs(queue, after), limit + 1))
+        jobs = []
         next_cursor = None
-        if len(jobs) > limit:
-            jobs.pop()
-            last = jobs[-1]
-            next_cursor = f"{last['contest_id']}/{last['label']}"
+        last_job = None
+        for job, position in pending_agent_jobs(queue, after):
+            if job is None:
+                next_cursor = "/".join(position)
+                break
+            if len(jobs) == limit:
+                next_cursor = "/".join(last_job)
+                break
+            jobs.append(job)
+            last_job = position
         if g.get("agent_token_authenticated"):
             csrf = None
             auth_instruction = "Send the same X-Archive-Agent-Token header with every agent request."
@@ -1113,6 +1140,8 @@ def create_app(data_dir=None):
             raise Invalid("Choose easy, medium, or hard.")
         digest = statement_digest(path)
         with database(write=True) as db:
+            if not statement_finished(db, contest_id, digest, label):
+                return jsonify(error="The statement is unfinished. Fetch the classification queue again."), 409
             html = read_html(html_path(data, digest, label))
             revision = sha256(html.encode("utf-8")).hexdigest() if html else None
             if not revision or payload.get("source_sha256") != digest or payload.get("statement_sha256") != revision:

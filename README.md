@@ -78,9 +78,9 @@ The queue shows indexed problems with local PDFs whose **Finished statement** fl
 
 ### Tags and difficulty
 
-Select **Tags and difficulty** on `/admin/agent`, or fetch `GET /admin/agent?queue=classification&format=json`. Each job contains the saved `statement_html`, its `statement_sha256`, the `source_sha256`, and its `update_url`. Submit a PATCH to that URL with both hashes, a `tags` array, and `difficulty` set to `easy`, `medium`, or `hard`. Use the same credentials as for transcription jobs.
+Select **Tags and difficulty** on `/admin/agent`, or fetch `GET /admin/agent?queue=classification&format=json`. Only problems marked **Finished statement** with saved HTML are eligible. Each job contains the saved `statement_html`, its `statement_sha256`, the `source_sha256`, and its `update_url`. Submit a PATCH to that URL with both hashes, a `tags` array, and `difficulty` set to `easy`, `medium`, or `hard`. Use the same credentials as for transcription jobs.
 
-Classifying a saved statement removes it from this queue. Editing the HTML puts the new version back in the queue. Tags and difficulty appear on the problem page and in its statement API response.
+The classification scan can return an empty batch with a `next_cursor`. Pass it as `after` to continue the scan. Classifying a saved statement removes it from this queue. Editing the HTML puts the new version back in the queue. Tags and difficulty appear on the problem page and in its statement API response.
 
 ## GitHub Actions deployment
 

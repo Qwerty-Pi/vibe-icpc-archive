@@ -1,6 +1,7 @@
 """Extract and cache a readable HTML transcription of a problem's PDF pages."""
 
 import re
+from functools import lru_cache
 from hashlib import sha256
 from html import escape
 from pathlib import Path
@@ -83,6 +84,17 @@ def source_digest(stream):
         digest.update(chunk)
     stream.seek(0)
     return digest.hexdigest()
+
+
+def cached_source_digest(path):
+    stat = path.stat()
+    return _source_digest(path, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+
+
+@lru_cache(maxsize=4096)
+def _source_digest(path, inode, size, modified, changed):
+    with path.open("rb") as stream:
+        return source_digest(stream)
 
 
 def html_path(data, digest, label):

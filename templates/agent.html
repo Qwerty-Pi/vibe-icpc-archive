@@ -42,7 +42,7 @@ curl --fail-with-body --silent --show-error \
   "$ARCHIVE_ORIGIN{{ url_for('agent_jobs', format='json', queue=queue if queue == 'classification' else None) }}"
 
 {% if queue == "classification" %}
-If jobs is empty, report that there is no pending work. Otherwise, use the first job. Prefix its update_url with ARCHIVE_ORIGIN.
+If jobs is empty and next_cursor is present, request the same queue with after set to that cursor. If jobs is empty and next_cursor is null, report that there is no pending work. Otherwise, use the first job. Prefix its update_url with ARCHIVE_ORIGIN.
 
 {% for instruction in classification_instructions %}{{ instruction }}
 {% endfor %}
@@ -84,11 +84,13 @@ Submit the five header fields, samples, figures, and the transcription as statem
             </li>
           {% endfor %}
         </ul>
-        {% if next_cursor %}
-          <a class="button secondary" href="{{ url_for('agent_jobs', after=next_cursor, limit=limit, queue=queue if queue == 'classification' else None) }}">Next page</a>
-        {% endif %}
+      {% elif next_cursor %}
+        <p>No pending jobs in this batch. Continue to check the rest of the archive.</p>
       {% else %}
-        <p>{{ "No saved statements awaiting classification on this page." if queue == "classification" else "No pending statements with a local problem PDF on this page." }}</p>
+        <p>{{ "No finished statements awaiting classification on this page." if queue == "classification" else "No pending statements with a local problem PDF on this page." }}</p>
+      {% endif %}
+      {% if next_cursor %}
+        <a class="button secondary" href="{{ url_for('agent_jobs', after=next_cursor, limit=limit, queue=queue if queue == 'classification' else None) }}">Next page</a>
       {% endif %}
     </section>
   </main>

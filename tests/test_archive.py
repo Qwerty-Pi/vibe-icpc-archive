@@ -446,7 +446,11 @@ class ArchiveTests(unittest.TestCase):
         api_url = f"/api/contests/{contest['id']}/problems/A"
         statement = self.client.get(api_url).json
         self.assertFalse(statement["finished_statement"])
-        queue = agent.get(queue_url, headers=headers).json
+        self.assertEqual(agent.get(queue_url, headers=headers).json["jobs"], [])
+        self.client.patch(f"/admin{api_url}", headers=self.write_headers,
+                          json={"statement_html": statement["statement_html"]})
+        with patch("app.problem_index", side_effect=AssertionError("Classification must not index PDFs")):
+            queue = agent.get(queue_url, headers=headers).json
         job, = queue["jobs"]
         self.assertEqual(queue["queue"], "classification")
         self.assertEqual(job["statement_html"], statement["statement_html"])
@@ -476,6 +480,20 @@ class ArchiveTests(unittest.TestCase):
         new_job, = agent.get(queue_url, headers=headers).json["jobs"]
         self.assertNotEqual(new_job["statement_sha256"], job["statement_sha256"])
         self.assertEqual(agent.patch(job["update_url"], json=submission, headers=headers).status_code, 409)
+
+        shutil.copyfile(PDF, self.data / "second-classification.pdf")
+        other = next(row["id"] for row in self.client.get("/api/contests").json if row["id"] != contest["id"])
+        response = self.client.patch(f"/admin/api/contests/{other}/problems/A", headers=self.write_headers,
+                                     json={"statement_html": "<p>Another finished statement.</p>"})
+        self.assertEqual(response.status_code, 200)
+        with patch("app.monotonic", side_effect=[0, 5]):
+            batch = agent.get(queue_url, headers=headers).json
+        self.assertEqual([row["contest_id"] for row in batch["jobs"]], [contest["id"]])
+        self.assertEqual(batch["next_cursor"], f"{contest['id']}/~")
+        next_batch = agent.get("/admin/agent", query_string={"queue": "classification", "format": "json",
+                                                            "after": batch["next_cursor"]}, headers=headers).json
+        self.assertEqual([row["contest_id"] for row in next_batch["jobs"]], [other])
+        self.assertIsNone(next_batch["next_cursor"])
 
     def test_admin_can_edit_statement_formatting_instructions(self):
         url = "/admin/agent/prompt"
