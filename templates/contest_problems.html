@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>All problems · {{ contest.title }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  {% if problems %}{% include "mathjax.html" %}{% endif %}
+</head>
+<body class="mathjax-ignore">
+  <header class="header">
+    <div class="frame header-inner">
+      <a class="brand" href="{{ url_for('home') }}">ICPC Archive</a>
+    </div>
+  </header>
+  <main class="frame contest-detail">
+    <a class="pdf-link" href="{{ url_for('contest_page', contest_id=contest.id) }}">← Contest details</a>
+    <h1>{{ contest.title }}</h1>
+    {% if problems %}
+      <nav class="coverage-panel" aria-labelledby="problems-title">
+        <h2 id="problems-title">All problems</h2>
+        <ul class="contest-problems">
+          {% for problem in problems %}
+            <li><a class="pdf-link mathjax-process" href="#problem-{{ problem.label }}">Problem {{ problem.label }}{% if problem.title %} · {{ problem.title }}{% endif %}</a></li>
+          {% endfor %}
+        </ul>
+      </nav>
+      {% set heading_level = 3 %}
+      {% for problem in problems %}
+        <article id="problem-{{ problem.label }}" class="coverage-panel" aria-labelledby="title-{{ problem.label }}">
+          <h2 id="title-{{ problem.label }}" class="mathjax-process">Problem {{ problem.label }}{% if problem.title %} · {{ problem.title }}{% endif %}</h2>
+          <a class="pdf-link" href="{{ url_for('problem_page', contest_id=contest.id, label=problem.label) }}">Open problem page ↗</a>
+          {% if not problem.html %}<p>HTML statement unavailable. <a class="pdf-link" href="{{ url_for('problem_pdf', contest_id=contest.id, label=problem.label) }}">Open problem PDF ↗</a></p>{% endif %}
+          {% include "problem_content.html" %}
+        </article>
+      {% endfor %}
+    {% else %}
+      <p>No individual problems could be indexed from the archived statement.</p>
+    {% endif %}
+  </main>
+</body>
+</html>

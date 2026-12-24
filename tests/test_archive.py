@@ -336,6 +336,31 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(self.client.get(f"{endpoint}/C").status_code, 404)
         self.assertIsNone(self.client.get(f"{endpoint}/A").json["statement_html"])
 
+        all_url = "/contests/kyrgyzstan-2026/problems"
+        self.assertIn(f'href="{all_url}"'.encode(), contest_page.data)
+        empty_view = self.client.get(all_url).data
+        self.assertIn(b"HTML statement unavailable.", empty_view)
+        self.assertIn(f'href="{endpoint}/A/pdf"'.encode(), empty_view)
+        for label in ("A", "B"):
+            result = self.client.patch(f"/admin{endpoint}/{label}", headers=self.write_headers, json={
+                "statement_html": f"<p>Statement body for {label}.</p>",
+                "time_limit": "2 seconds",
+                "samples": [{"input": label, "output": label.lower()}],
+            })
+            self.assertEqual(result.status_code, 200)
+        all_page = self.client.get(all_url)
+        self.assertEqual(all_page.status_code, 200)
+        self.assertIn(b'href="#problem-A"', all_page.data)
+        self.assertIn(b'href="#problem-B"', all_page.data)
+        self.assertLess(all_page.data.index(b"Statement body for A."), all_page.data.index(b"Statement body for B."))
+        self.assertEqual(all_page.data.count(b'class="sample-table"'), 2)
+        self.assertEqual(all_page.data.count(b"<dd>2 seconds</dd>"), 2)
+        self.assertNotIn(b"<iframe", all_page.data)
+        signed_out = self.make_client().get(all_url)
+        self.assertEqual(signed_out.status_code, 303)
+        self.assertIn("next=contest_problems_page", signed_out.location)
+        self.assertEqual(self.client.get(signed_out.location).location, all_url)
+
     def test_agent_queue_lists_pending_problems_and_accepts_completed_work(self):
         writer = PdfWriter()
         writer.add_blank_page(100, 600)

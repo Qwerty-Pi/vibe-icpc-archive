@@ -415,9 +415,11 @@ def create_app(data_dir=None):
             if (is_api or request.path.startswith("/api/")
                     or (request.endpoint == "agent_jobs" and agent_json_requested())):
                 return jsonify(error="Sign in to access the archive."), 401
-            if request.endpoint in {"contest_page", "problem_page"}:
+            if request.endpoint in {"contest_page", "problem_page", "contest_problems_page"}:
                 return redirect(url_for("admin_login", contest=request.view_args["contest_id"],
-                                        problem=request.view_args.get("label")), code=303)
+                                        problem=request.view_args.get("label"),
+                                        next="contest_problems_page" if request.endpoint == "contest_problems_page" else None),
+                                code=303)
             destination = request.endpoint if request.endpoint in {"coverage", "home", "agent_jobs", "edit_agent_prompt"} else None
             return redirect(url_for("admin_login", next=destination), code=303)
         if is_api and request.method in {"POST", "PATCH", "DELETE"}:
@@ -438,6 +440,7 @@ def create_app(data_dir=None):
         if password_hash and not app.secret_key:
             return render_template("login.html", error="Administrator sign-in has not been configured."), 503
         destination = request.args.get("next")
+        all_problems = destination == "contest_problems_page"
         if destination not in {"home", "coverage", "agent_jobs", "edit_agent_prompt"}:
             destination = "admin"
         contest_id = request.args.get("contest", "")
@@ -446,11 +449,16 @@ def create_app(data_dir=None):
         label = label if re.fullmatch(r"[A-Z]", label) else None
         destination_url = url_for(destination)
         if contest_id:
-            destination_url = (url_for("problem_page", contest_id=contest_id, label=label) if label
-                               else url_for("contest_page", contest_id=contest_id))
+            if all_problems:
+                destination_url = url_for("contest_problems_page", contest_id=contest_id)
+            elif label:
+                destination_url = url_for("problem_page", contest_id=contest_id, label=label)
+            else:
+                destination_url = url_for("contest_page", contest_id=contest_id)
         if admin_signed_in():
             return redirect(destination_url, code=303)
-        login_url = url_for("admin_login", next=destination if destination != "admin" else None,
+        next_page = "contest_problems_page" if all_problems and contest_id else destination
+        login_url = url_for("admin_login", next=next_page if next_page != "admin" else None,
                             contest=contest_id, problem=label if contest_id else None)
         if request.method == "POST":
             request.max_content_length = 8192
@@ -843,24 +851,49 @@ def create_app(data_dir=None):
             abort(404)
         return entry, path, problem
 
-    def statement_html(contest_id, path, label, start, end):
+    def read_problem_statements(contest_id, path, problems):
         try:
-            return problem_html(data, path, label, start, end) or None
-        except (OSError, ValueError, IndexError, PdfReadError):
-            app.logger.warning("Could not transcribe %s problem %s", contest_id, label, exc_info=True)
-            return None
+            stream = path.open("rb")
+        except OSError:
+            abort(404)
+        with stream:
+            digest = source_digest(stream)
+            pdf = None
+
+            def load_pdf():
+                nonlocal pdf
+                if pdf is None:
+                    pdf = PdfReader(stream)
+                return pdf
+
+            statements = []
+            with database() as db:
+                for label, title, start, end in problems:
+                    try:
+                        html = problem_html(data, digest, label, start, end, load_pdf)
+                    except (OSError, ValueError, IndexError, PdfReadError):
+                        app.logger.warning("Could not transcribe %s problem %s", contest_id, label, exc_info=True)
+                        html = None
+                    fields = statement_fields(db, contest_id, digest, label)
+                    html, extracted_samples = split_sample_html(html)
+                    fields.setdefault("samples", extracted_samples)
+                    statements.append({"label": label, "title": fields["problem_name"] or title,
+                                       "html": html or None, "fields": fields})
+            return digest, statements
+
+    @app.get("/contests/<contest_id>/problems")
+    def contest_problems_page(contest_id):
+        entry, _, path = contest_documents(contest_id)
+        problems = titled_problems(contest_id, path)
+        _, statements = read_problem_statements(contest_id, path, problems) if problems else (None, [])
+        return render_template("contest_problems.html", contest=entry, problems=statements)
 
     @app.get("/contests/<contest_id>/problems/<label>")
     def problem_page(contest_id, label):
-        entry, path, (_, title, start, end) = get_problem(contest_id, label)
-        digest = statement_digest(path)
-        html = statement_html(contest_id, path, label, start, end)
+        entry, path, problem = get_problem(contest_id, label)
+        digest, (statement,) = read_problem_statements(contest_id, path, (problem,))
         csrf = session.setdefault("csrf", token_urlsafe(32)) if admin_signed_in() else None
-        with database() as db:
-            fields = statement_fields(db, contest_id, digest, label)
-        html, extracted_samples = split_sample_html(html)
-        return render_template("problem.html", contest=entry, label=label, title=fields["problem_name"] or title,
-                               statement_header=fields, statement_html=html, samples=fields.get("samples", extracted_samples),
+        return render_template("problem.html", contest=entry, label=label, title=statement["title"], problem=statement,
                                finished_statement=is_statement_finished(contest_id, digest, label), source_sha256=digest,
                                csrf_token=csrf, statement=url_for("problem_pdf", contest_id=contest_id, label=label))
 
@@ -885,15 +918,10 @@ def create_app(data_dir=None):
 
     @app.get("/api/contests/<contest_id>/problems/<label>")
     def problem_statement(contest_id, label):
-        _, path, (_, title, start, end) = get_problem(contest_id, label)
-        digest = statement_digest(path)
-        html = statement_html(contest_id, path, label, start, end)
-        with database() as db:
-            fields = statement_fields(db, contest_id, digest, label)
-        html, extracted_samples = split_sample_html(html)
-        fields.setdefault("samples", extracted_samples)
-        return problem_response(contest_id, label, title, html or None,
-                                is_statement_finished(contest_id, digest, label), fields)
+        _, path, problem = get_problem(contest_id, label)
+        digest, (statement,) = read_problem_statements(contest_id, path, (problem,))
+        return problem_response(contest_id, label, problem[1], statement["html"],
+                                is_statement_finished(contest_id, digest, label), statement["fields"])
 
     @app.patch("/admin/api/contests/<contest_id>/problems/<label>")
     def update_problem_statement(contest_id, label):

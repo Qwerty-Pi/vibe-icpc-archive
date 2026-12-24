@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Problem {{ label }}{% if title %} · {{ title|replace("\\(", "")|replace("\\)", "") }}{% endif %} · {{ contest.title }}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-  {% if statement_html or '\\(' in title %}{% include "mathjax.html" %}{% endif %}
+  {% if problem.html or '\\(' in title %}{% include "mathjax.html" %}{% endif %}
 </head>
 <body class="mathjax-ignore">
   <header class="header">
@@ -31,39 +31,9 @@
       {% else %}
       <p class="problem-status">Finished statement · {{ 'Yes' if finished_statement else 'No' }}</p>
       {% endif %}
-      {% if statement_header.input_limit or statement_header.output_limit or statement_header.time_limit or statement_header.memory_limit %}
-      <dl class="details">
-        {% for field, caption in (("input_limit", "Input limit"), ("output_limit", "Output limit"),
-                                  ("time_limit", "Time limit"), ("memory_limit", "Memory limit")) %}
-          {% if statement_header[field] %}<dt>{{ caption }}</dt><dd>{{ statement_header[field] }}</dd>{% endif %}
-        {% endfor %}
-      </dl>
-      {% endif %}
+      {% set heading_level = 2 %}
       <a class="pdf-link" href="{{ statement }}" target="_blank" rel="noopener">Open problem PDF ↗</a>
-      {% if statement_html %}
-      <section class="problem-text mathjax-process" aria-labelledby="statement-title">
-        <h2 id="statement-title">Statement</h2>
-        {{ statement_html }}
-      </section>
-      {% endif %}
-      {% if samples %}
-      <section class="problem-text" aria-labelledby="samples-title">
-        <h2 id="samples-title">Samples</h2>
-        <table class="sample-table" aria-labelledby="samples-title">
-          <thead>
-            <tr><th scope="col">Sample input</th><th scope="col">Sample output</th></tr>
-          </thead>
-          <tbody>
-            {% for sample in samples %}
-            <tr>
-              <td>{% if sample.input is not none %}<pre><code>{{ sample.input }}</code></pre>{% else %}—{% endif %}</td>
-              <td>{% if sample.output is not none %}<pre><code>{{ sample.output }}</code></pre>{% else %}—{% endif %}</td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </section>
-      {% endif %}
+      {% include "problem_content.html" %}
       <iframe class="problem-statement" src="{{ statement }}" title="Statement PDF for Problem {{ label }}"></iframe>
     </article>
   </main>

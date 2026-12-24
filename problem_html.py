@@ -9,7 +9,6 @@ from textwrap import dedent
 from xml.etree import ElementTree
 
 from markupsafe import Markup
-from pypdf import PdfReader
 
 SECTION = re.compile(
     r"(?:input(?: and output)?|output|constraints|notes?|explanation|"
@@ -163,13 +162,12 @@ def save_html(path, html, *, replace_existing=True):
         temporary.unlink(missing_ok=True)
 
 
-def problem_html(data, source, label, start, end):
-    with source.open("rb") as stream:
-        path = html_path(data, source_digest(stream), label)
-        cached = read_html(path)
-        if cached is not None:
-            return cached
-        html = transcribe(PdfReader(stream), start, end, label)
+def problem_html(data, digest, label, start, end, load_pdf):
+    path = html_path(data, digest, label)
+    cached = read_html(path)
+    if cached is not None:
+        return cached
+    html = transcribe(load_pdf(), start, end, label)
     try:
         save_html(path, html, replace_existing=False)
     except FileExistsError:
