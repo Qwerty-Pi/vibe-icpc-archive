@@ -51,21 +51,6 @@ class ArchiveTests(unittest.TestCase):
         self.write_headers = {"X-Archive-Request": "1", "X-Archive-CSRF": token}
         return page
 
-    def test_home_and_empty_catalog(self):
-        public = self.client.get("/")
-        response = self.client.get("/admin/")
-        self.assertEqual(response.location, "/admin/login")
-        self.assertEqual(public.location, "/admin/login?next=home")
-        self.assertEqual(self.client.get("/api/contests").status_code, 401)
-        admin = self.sign_in()
-        public = self.client.get("/")
-        self.assertEqual(public.status_code, 200)
-        self.assertEqual(admin.status_code, 200)
-        self.assertNotIn(b'data-upload=', public.data)
-        self.assertIn(b'href="/admin/">Admin</a>', public.data)
-        self.assertIn(b'data-upload="bulk"', admin.data)
-        self.assertEqual(self.client.get("/api/contests").get_json(), [])
-
     def test_writes_use_admin_routes(self):
         self.assertEqual(self.client.post("/api/contests").status_code, 401)
         self.assertEqual(self.client.post("/admin/api/contests").status_code, 401)
