@@ -13,7 +13,7 @@
   <main class="frame contest-detail">
     <a class="pdf-link" href="{{ url_for('contest_page', contest_id=contest.id) }}">← {{ contest.title }}</a>
     <article class="coverage-panel" aria-labelledby="problem-title">
-      <h1 id="problem-title" class="mathjax-process">Problem {{ label }}{% if title %} · {{ title }}{% endif %}</h1>
+      <h1 id="problem-title" class="mathjax-process">{{ label }}{% if title %} · {{ title }}{% endif %}</h1>
       {% if csrf_token %}
       <form method="post" class="problem-status"
             action="{{ url_for('update_statement_finished', contest_id=contest.id, label=label) }}">
@@ -29,9 +29,11 @@
       <p class="problem-status">Finished statement · {{ 'Yes' if finished_statement else 'No' }}</p>
       {% endif %}
       {% set heading_level = 2 %}
-      <a class="pdf-link" href="{{ statement }}" target="_blank" rel="noopener">Open problem PDF ↗</a>
+      <!-- <a class="pdf-link" href="{{ statement }}" target="_blank" rel="noopener">Open problem PDF ↗</a> -->
       {% include "problem_content.html" %}
-      <iframe class="problem-statement" src="{{ statement }}" title="Statement PDF for Problem {{ label }}"></iframe>
+      <!-- I don't think there is necessity in embedding the statement PDF given that the transcription is accurate,
+        and like if you need to print the problemset you can print in some other ways, not a single problem -->
+      <!-- <iframe class="problem-statement" src="{{ statement }}" title="Statement PDF for Problem {{ label }}"></iframe> -->
     </article>
   </main>
   {% include "footer.html" %}

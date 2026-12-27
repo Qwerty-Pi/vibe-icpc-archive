@@ -325,3 +325,7 @@ a {
 footer {
     text-align: center;
 }
+
+.sample-table pre {
+    margin-top: 0;
+}

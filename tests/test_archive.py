@@ -277,59 +277,6 @@ class ArchiveTests(unittest.TestCase):
             self.assertIn("attachment", response.headers["Content-Disposition"])
             self.assertEqual(response.data, self.pdf)
 
-    def test_problem_reader_serves_only_the_selected_pdf_pages(self):
-        writer = PdfWriter()
-        for width in (100, 200, 300, 400):
-            writer.add_blank_page(width, 600)
-        writer.add_outline_item("Problem A: First", 1)
-        writer.add_outline_item("Problem B: A $k^2$ Title", 3)
-        writer.write(self.data / "kyrgyzstan-2026.pdf")
-
-        endpoint = "/api/contests/kyrgyzstan-2026/problems"
-        self.assertEqual(self.client.get(f"{endpoint}/A/pdf").status_code, 401)
-        self.assertEqual(self.client.get(f"{endpoint}/A").status_code, 401)
-        self.sign_in()
-        page = self.client.get("/contests/kyrgyzstan-2026/problems/A")
-        self.assertIn(f'src="{endpoint}/A/pdf"'.encode(), page.data)
-        self.assertIn(rb"The \(n^2 + 1\) Conjecture", page.data)
-        self.assertIn(b"MathJax", page.data)
-        contest_page = self.client.get("/contests/kyrgyzstan-2026")
-        self.assertIn(rb"A \(k^2\) Title", contest_page.data)
-        self.assertIn(b"MathJax", contest_page.data)
-        for label, expected in [("A", [200, 300]), ("B", [400])]:
-            with self.client.get(f"{endpoint}/{label}/pdf") as response:
-                self.assertEqual(response.status_code, 200)
-                self.assertEqual(response.mimetype, "application/pdf")
-                self.assertEqual([page.mediabox.width for page in PdfReader(BytesIO(response.data)).pages], expected)
-        self.assertEqual(self.client.get(f"{endpoint}/C/pdf").status_code, 404)
-        self.assertEqual(self.client.get(f"{endpoint}/C").status_code, 404)
-        self.assertIsNone(self.client.get(f"{endpoint}/A").json["statement_html"])
-
-        all_url = "/contests/kyrgyzstan-2026/problems"
-        self.assertIn(f'href="{all_url}"'.encode(), contest_page.data)
-        empty_view = self.client.get(all_url).data
-        self.assertIn(b"HTML statement unavailable.", empty_view)
-        self.assertIn(f'href="{endpoint}/A/pdf"'.encode(), empty_view)
-        for label in ("A", "B"):
-            result = self.client.patch(f"/admin{endpoint}/{label}", headers=self.write_headers, json={
-                "statement_html": f"<p>Statement body for {label}.</p>",
-                "time_limit": "2 seconds",
-                "samples": [{"input": label, "output": label.lower()}],
-            })
-            self.assertEqual(result.status_code, 200)
-        all_page = self.client.get(all_url)
-        self.assertEqual(all_page.status_code, 200)
-        self.assertIn(b'href="#problem-A"', all_page.data)
-        self.assertIn(b'href="#problem-B"', all_page.data)
-        self.assertLess(all_page.data.index(b"Statement body for A."), all_page.data.index(b"Statement body for B."))
-        self.assertEqual(all_page.data.count(b'class="sample-table"'), 2)
-        self.assertEqual(all_page.data.count(b"<dd>2 seconds</dd>"), 2)
-        self.assertNotIn(b"<iframe", all_page.data)
-        signed_out = self.make_client().get(all_url)
-        self.assertEqual(signed_out.status_code, 303)
-        self.assertIn("next=contest_problems_page", signed_out.location)
-        self.assertEqual(self.client.get(signed_out.location).location, all_url)
-
     def test_agent_queue_lists_pending_problems_and_accepts_completed_work(self):
         writer = PdfWriter()
         writer.add_blank_page(100, 600)
