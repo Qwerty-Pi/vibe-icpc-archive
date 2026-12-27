@@ -24,6 +24,7 @@ python app.py
 ## Add PDFs
 
 - Drop PDFs into `data/` or any non-hidden subdirectory and refresh the archive. The first scan assigns each imported file a unique ID. Demonstration PDFs for all five levels are included under `data/examples/`. Remove that directory to hide the demonstrations.
+- The example catalog spans two pages. The additional fixtures are under `data/examples/pagination/`, and Pagination Demo 24 includes a problem that continues onto a second PDF page.
 - Use **Add contest** or **Bulk upload** to inspect PDFs and review suggested titles, IDs, years, and types before saving. The title heuristic uses PDF metadata, first-page text, and the filename. Scans without searchable text use metadata or the filename.
 - Use **Edit contest** in the admin contest menu to change the title, year, level, or region and optionally attach a statement PDF. The admin list includes imported contests without PDFs. IDs can be changed for imported and local contests. Renaming also renames linked saved files. Local contests can be deleted. Contest IDs are lowercase and unique. Editing an ID changes the item's URL.
 - A bulk upload accepts up to 30 files, with a limit of 25 MB per PDF and 100 MB per request. Use several batches for larger collections.

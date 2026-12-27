@@ -201,27 +201,25 @@ function render() {
     if (!left.year || !right.year) return Number(Boolean(right.year)) - Number(Boolean(left.year)) || alpha;
     return right.year - left.year || alpha;
   });
-  const totalPages = Math.ceil(matches.length / pageSize);
+  const totalPages = Math.max(1, Math.ceil(matches.length / pageSize)); /* we do minimum 1 page */
   page = Math.max(1, Math.min(page, totalPages));
   const start = (page - 1) * pageSize;
   const visible = matches.slice(start, start + pageSize);
   contestRows.replaceChildren(...visible.map(contestRow));
-  const pages = $("#catalog-pages");
-  pages.hidden = totalPages <= 1;
-  pages.replaceChildren();
-  if (!pages.hidden) {
+  const pages = $("#switch-page");
+  const pageNumber = element("span", "page-number", `Page ${page} of ${totalPages}`);
+
     const move = (direction) => () => {
-      page += direction;
-      render();
-      $("#catalog-title").scrollIntoView({block: "start"});
-      (pages.querySelector("button:not(:disabled)")).focus();
+        page += direction;
+        render();
+        pages.querySelector("button:not(:disabled)")?.focus({preventScroll: true});
     };
-    const previous = button("Previous", "button secondary", move(-1));
+    const previous = button("Previous", "", move(-1));
     previous.disabled = page === 1;
-    const next = button("Next", "button secondary", move(1));
+    const next = button("Next", "", move(1));
     next.disabled = page === totalPages;
-    pages.append(previous, element("span", "", `Page ${page} of ${totalPages}`), next);
-  }
+    console.log(pages);
+    pages.replaceChildren(previous, pageNumber, next);
   if (matches.length) return;
   if (canManage) {
     const row = element("tr", "archive-empty");

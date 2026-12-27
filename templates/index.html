@@ -56,9 +56,12 @@
         background-color: color-mix(in srgb, transparent 50%, var(--background-color) 50%);
     }
 
-    input, select, ::picker(select) {
+    input, select, ::picker(select), button {
         font-family: var(--font-family);
         background: var(--background-color);
+    }
+
+    input, select, ::picker(select) {
         appearance: base-select;
     }
 
@@ -95,12 +98,29 @@
         width: 100%;
     }
 
+    #switch-page {
+        float: right;
+    }
+
+    .page-number {
+        margin-left: 4px;
+        margin-right: 4px;
+    }
+
     .badge {
         display: flex;
         flex-direction: row;
         align-items: center;
         white-space: nowrap;
         justify-content: left;
+    }
+
+    select {
+        height: 24px;
+    }
+
+    selectedcontent > * {
+        vertical-align: middle; /* still have some page shift, but idk how fix */
     }
     
     .badge-icon {
@@ -139,7 +159,7 @@
         {% endif %}
     </header>
     <main>
-        <h2>Contests</h2>
+        <h2 id="catalog-title">Contests</h2>
         <section>
         <div class="search-bar">
             <input id="search" type="search" placeholder="Search">
@@ -148,6 +168,9 @@
                 <!-- populate with JS -->
             </select>
             <select id="level">
+                <button>
+                    <selectedcontent></selectedcontent>
+                </button>
                 <option value="">All Levels</option>
                 {% for id, text in levels.items() %}
                     <option value="{{ id }}">
@@ -156,6 +179,9 @@
                 {% endfor %}
             </select>
             <select id="region">
+                <button>
+                    <selectedcontent></selectedcontent>
+                </button>
                 <option value="">All Regions</option>
                 {% for id, text in regions.items() %}
                     <option value="{{ id }}">
@@ -163,8 +189,10 @@
                     </option>
                 {% endfor %}
             </select>
+            <span id="switch-page">
+
+            </span>
         </div>
-        <nav id="catalog-pages" class="catalog-pages" aria-label="Problemset pages" hidden></nav>
         <table id="contest-table">
             <thead>
                 <tr>

@@ -1,4 +1,4 @@
-
+# ground truth for level and region namings
 LEVELS = {
     "world-finals": "World Finals",
     "regional-finals": "Regional Finals",

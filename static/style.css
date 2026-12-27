@@ -161,7 +161,7 @@ dialog::backdrop{background:#28231ed0}
 .coverage-statement-list{margin:.4rem 0 0;padding-inline-start:1rem;white-space:nowrap}
 .coverage-table summary{cursor:pointer;white-space:nowrap}
 
-.catalog-pages{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:22px;color:var(--muted)}
+.switch-page{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:22px;color:var(--muted)}
 .tag[data-type="Super-regional"]{color:#534377;background:#eee7f8}
 
 .matrix-legend{display:flex;gap:6px 16px;flex-wrap:wrap;color:var(--muted);margin:10px 0 14px}
