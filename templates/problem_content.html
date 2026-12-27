@@ -1,3 +1,18 @@
+      {% macro sample_table(samples, number=none, heading_id=none) %}
+        <table class="sample-table"{% if heading_id %} aria-labelledby="{{ heading_id }}"{% endif %}>
+          <thead>
+            <tr><th scope="col">Sample input{% if number %} #{{ number }}{% endif %}</th><th scope="col">Sample output{% if number %} #{{ number }}{% endif %}</th></tr>
+          </thead>
+          <tbody>
+            {% for sample in samples %}
+            <tr>
+              <td>{% if sample.input is not none %}<pre><code>{{ sample.input }}</code></pre>{% else %}—{% endif %}</td>
+              <td>{% if sample.output is not none %}<pre><code>{{ sample.output }}</code></pre>{% else %}—{% endif %}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% endmacro %}
       {% if problem.fields.difficulty or problem.fields.tags or problem.fields.input_limit or
             problem.fields.output_limit or problem.fields.time_limit or problem.fields.memory_limit %}
       <dl class="details">
@@ -12,24 +27,18 @@
       {% if problem.html %}
       <section class="problem-text mathjax-process" aria-labelledby="statement-{{ problem.label }}">
         <h{{ heading_level }} id="statement-{{ problem.label }}">Statement</h{{ heading_level }}>
-        {{ problem.display_html }}
+        {% for part in problem.display_parts %}
+          {% if loop.index0 is even %}
+            {{ part|safe }}
+          {% else %}
+            {{ sample_table([problem.fields.samples[(part|int) - 1]], number=part) }}
+          {% endif %}
+        {% endfor %}
       </section>
       {% endif %}
-      {% if problem.fields.samples %}
+      {% if problem.fields.samples and problem.display_parts|length == 1 %}
       <section class="problem-text" aria-labelledby="samples-{{ problem.label }}">
         <h{{ heading_level }} id="samples-{{ problem.label }}">Samples</h{{ heading_level }}>
-        <table class="sample-table" aria-labelledby="samples-{{ problem.label }}">
-          <thead>
-            <tr><th scope="col">Sample input</th><th scope="col">Sample output</th></tr>
-          </thead>
-          <tbody>
-            {% for sample in problem.fields.samples %}
-            <tr>
-              <td>{% if sample.input is not none %}<pre><code>{{ sample.input }}</code></pre>{% else %}—{% endif %}</td>
-              <td>{% if sample.output is not none %}<pre><code>{{ sample.output }}</code></pre>{% else %}—{% endif %}</td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
+        {{ sample_table(problem.fields.samples, heading_id="samples-" ~ problem.label) }}
       </section>
       {% endif %}

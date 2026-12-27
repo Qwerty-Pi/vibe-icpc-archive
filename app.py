@@ -19,7 +19,7 @@ from flask import Flask, Response, abort, g, jsonify, redirect, render_template,
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 from problem_figures import FIGURE_MARKER, crop_figure_svg, embed_figures, validate_figures
-from problem_html import cached_source_digest, html_path, problem_html, read_html, save_html, source_digest, split_sample_html, validate_html
+from problem_html import SAMPLE_MARKER, cached_source_digest, html_path, problem_html, read_html, save_html, source_digest, split_sample_html, validate_html
 from problem_index import extract_problem, problem_index
 from werkzeug.security import check_password_hash
 
@@ -66,7 +66,9 @@ STATEMENT_SAMPLE_INSTRUCTIONS = (
     'Each item is an object with input and output strings, for example {"input":"4\\n","output":"5\\n"}. '
     'Preserve line breaks and spaces. Use null for a missing side, an empty string for a printed empty block, '
     'and [] when the PDF has no samples. Keep sample I/O blocks and their headings out of statement_html. '
-    'Keep any sample explanations in statement_html. '
+    'In statement_html, place <sample>1</sample>, <sample>2</sample>, and so on at the original position '
+    'of each sample block. Use every sample number exactly once and in order. Immediately after each marker, '
+    'keep that sample’s explanation, if the PDF provides one, including its heading and figures. '
     'For interactive samples, interleave judge and contestant messages in chronological order. '
     'Read/Input is the judge-to-contestant column. Write/Output is the contestant-to-judge column. '
     'Put each transcript line on its own row, with text only on the side that speaks on that row. '
@@ -1077,9 +1079,10 @@ def create_app(data_dir=None):
                     html, extracted_samples = split_sample_html(html)
                     fields.setdefault("samples", extracted_samples)
                     fields["figures"] = figure_links(contest_id, label, fields.get("figures", []))
+                    display_html = embed_figures(html, fields["figures"]) or ""
+                    parts = SAMPLE_MARKER.split(display_html)
                     statements.append({"label": label, "title": fields["problem_name"] or title,
-                                       "html": html or None, "display_html": embed_figures(html, fields["figures"]),
-                                       "fields": fields})
+                                       "html": html or None, "display_parts": parts, "fields": fields})
             return digest, statements
 
     @app.get("/contests/<contest_id>/problems")
@@ -1136,7 +1139,7 @@ def create_app(data_dir=None):
         payload = request.get_json(silent=True)
         html = payload.get("statement_html") if isinstance(payload, dict) else None
         if not isinstance(html, str) or not (html := validate_html(html)):
-            raise Invalid("Provide statement_html with text blocks and optional numbered <figure> markers.")
+            raise Invalid("Provide statement_html with text blocks and optional numbered <figure> and <sample> markers.")
         digest = statement_digest(path)
         if "source_sha256" in payload and payload["source_sha256"] != digest:
             return jsonify(error="The source PDF changed. Fetch the job again."), 409
@@ -1176,6 +1179,9 @@ def create_app(data_dir=None):
                 if previous_samples:
                     fields["samples"] = previous_samples
             saved.update(fields)
+            sample_references = [int(number) for number in SAMPLE_MARKER.findall(html)]
+            if sample_references and sample_references != list(range(1, len(saved.get("samples", [])) + 1)):
+                raise Invalid("Use one numbered <sample> marker per sample in array order.")
             references = {int(number) for number in FIGURE_MARKER.findall(html)}
             figure_numbers = set(range(1, len(saved.get("figures", [])) + 1))
             if references - figure_numbers or ("figures" in fields and references != figure_numbers):

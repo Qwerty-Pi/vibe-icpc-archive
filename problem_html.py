@@ -28,6 +28,7 @@ RELATION = r"<=|>=|!=|[≤≥≠<>]"
 COMPARISON = re.compile(rf"(?<![\w.]){TERM}(?:\s*(?:{RELATION})\s*{TERM})+(?![\w.])")
 OPERATORS = {"≤": r"\le ", "≥": r"\ge ", "≠": r"\ne ", "<=": r"\le ", ">=": r"\ge ", "!=": r"\ne "}
 BLOCK_TAGS = {"h3", "p", "pre"}
+SAMPLE_MARKER = re.compile(r"<sample>(" + FIGURE_NUMBER.pattern + r")</sample>")
 
 
 def math_text(text):
@@ -55,7 +56,10 @@ def transcribe(pdf, start, end, label):
         lines.clear()
 
     for number in range(start, end):
-        text = pdf.pages[number].extract_text(extraction_mode="layout") or ""
+        page = pdf.pages[number]
+        if page.get_contents() is None:
+            continue
+        text = page.extract_text(extraction_mode="layout") or ""
         for line in text.splitlines():
             stripped = line.strip()
             if not stripped:
@@ -109,7 +113,7 @@ def validate_html(html):
         return None
     if (root.text or "").strip() or any(
         node.attrib or len(node) or (node.tail or "").strip()
-        or (not FIGURE_NUMBER.fullmatch(node.text or "") if node.tag == "figure" else node.tag not in BLOCK_TAGS)
+        or (not FIGURE_NUMBER.fullmatch(node.text or "") if node.tag in {"figure", "sample"} else node.tag not in BLOCK_TAGS)
         for node in root
     ):
         return None

@@ -701,6 +701,21 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(cleared.json["samples"], [])
         self.assertEqual(self.client.get(api_url).json["samples"], [])
 
+        ordered_html = ("<p>Before samples.</p><sample>1</sample><p>First explanation.</p>"
+                        "<sample>2</sample><p>Second explanation.</p>")
+        ordered = self.client.patch(admin_url, headers=self.write_headers,
+                                    json={"statement_html": ordered_html, "samples": samples})
+        self.assertEqual(ordered.status_code, 200)
+        self.assertEqual(self.client.get(api_url).json["samples"], samples)
+        page = self.client.get(url).get_data(as_text=True)
+        for rendered in (page, self.client.get(url.rsplit("/", 1)[0]).get_data(as_text=True)):
+            self.assertRegex(rendered, r"(?s)Sample input #1.*First explanation\..*Sample input #2.*Second explanation\.")
+            self.assertEqual(rendered.count('class="sample-table"'), 2)
+        for bad_html in ("<sample>2</sample><sample>1</sample>", "<sample>1</sample><sample>1</sample>",
+                         "<sample>1</sample>", "<sample>1</sample><sample>3</sample>"):
+            invalid = self.client.patch(admin_url, headers=self.write_headers, json={"statement_html": bad_html})
+            self.assertEqual(invalid.status_code, 400)
+
     def test_problem_figures_crop_the_rotated_problem_pdf_and_render_inline(self):
         with pymupdf.open() as pdf:
             pdf.new_page()
