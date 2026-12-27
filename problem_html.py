@@ -106,6 +106,10 @@ def html_path(data, digest, label):
     return data / ".problem-html" / digest / f"problem-{label}.html"
 
 
+def valid_italic(node):
+    return node.tag == "i" and not node.attrib and not len(node) and bool((node.text or "").strip())
+
+
 def valid_list(node, depth=0):
     if depth >= 32 or node.attrib or (node.text or "").strip() or not len(node):
         return False
@@ -113,7 +117,9 @@ def valid_list(node, depth=0):
         item.tag == "li" and not item.attrib and not (item.tail or "").strip()
         and ((item.text or "").strip() or len(item))
         and all(
-            (child.tag == "p" and not child.attrib and not len(child) and (child.text or "").strip())
+            valid_italic(child)
+            or (child.tag == "p" and not child.attrib and (child.text or len(child))
+                and all(valid_italic(part) for part in child))
             or (child.tag in LIST_TAGS and valid_list(child, depth + 1))
             for child in item
         )
@@ -134,6 +140,9 @@ def validate_html(html):
             return None
         if node.tag in LIST_TAGS:
             if not valid_list(node):
+                return None
+        elif node.tag in {"p", "h3"}:
+            if not all(valid_italic(child) for child in node):
                 return None
         elif len(node) or (
             not FIGURE_NUMBER.fullmatch(node.text or "") if node.tag in {"figure", "sample"} else node.tag not in BLOCK_TAGS

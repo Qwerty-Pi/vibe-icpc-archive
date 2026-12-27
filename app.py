@@ -99,6 +99,12 @@ STATEMENT_LIST_INSTRUCTIONS = (
     "Put a sublist inside its parent <li>. Keep any follow-up paragraph that belongs to that item "
     "inside the same <li> after the sublist. Omit typed bullets and item numbers and use no attributes."
 )
+STATEMENT_TYPOGRAPHY_INSTRUCTIONS = (
+    r"Preserve italic prose with <i>…</i>, for example <i>judge program</i>. "
+    r"Use \(…\) or \[…\] for math, including italic math variables such as \(n\). Do not wrap math in <i>. "
+    r"Preserve code font with \(\texttt{…}\), including literal letters and digits in a range, "
+    r"for example \(\texttt{a}\)–\(\texttt{z}\). Code font takes precedence over italics and numeric math styling."
+)
 DEFAULT_STATEMENT_PROMPT = (
     "Preserve the statement, constraints, input, output, examples, and notes in order. "
     "Transcribe the content without solving the problem or inventing omitted details. "
@@ -1028,6 +1034,7 @@ def create_app(data_dir=None):
                     STATEMENT_HEADER_INSTRUCTIONS,
                     STATEMENT_SAMPLE_INSTRUCTIONS,
                     guidance,
+                    STATEMENT_TYPOGRAPHY_INSTRUCTIONS,
                     STATEMENT_LIST_INSTRUCTIONS,
                     STATEMENT_FIGURE_INSTRUCTIONS,
                     "Send the five header fields, samples, figures, statement_html, and source_sha256 to update_url using PATCH.",
@@ -1042,6 +1049,7 @@ def create_app(data_dir=None):
         return render_template("agent.html", jobs=jobs, queue=queue, prompt_header=prompt_header,
                                classification_instructions=classification_instructions,
                                formatting=guidance, header_instructions=STATEMENT_HEADER_INSTRUCTIONS,
+                               typography_instructions=STATEMENT_TYPOGRAPHY_INSTRUCTIONS,
                                sample_instructions=STATEMENT_SAMPLE_INSTRUCTIONS, list_instructions=STATEMENT_LIST_INSTRUCTIONS,
                                figure_instructions=STATEMENT_FIGURE_INSTRUCTIONS,
                                csrf_token=csrf,

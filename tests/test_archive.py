@@ -494,6 +494,9 @@ class ArchiveTests(unittest.TestCase):
         self.assertIn(formatting, queue["instructions"])
         list_guidance = next(instruction for instruction in queue["instructions"] if "Use <ul> for bullet lists" in instruction)
         self.assertIn(list_guidance, unescape(prompt))
+        typography = next(instruction for instruction in queue["instructions"] if "<i>…</i>" in instruction)
+        self.assertIn(r"\(\texttt{a}\)–\(\texttt{z}\)", typography)
+        self.assertIn(typography, unescape(prompt))
         self.assertTrue(any(interactive in instruction and example in instruction for instruction in queue["instructions"]))
         self.assertNotIn("Preserve the statement, constraints", " ".join(queue["instructions"]))
 
@@ -667,9 +670,9 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(cleared.json["samples"], [])
         self.assertEqual(self.client.get(api_url).json["samples"], [])
 
-        list_html = (r"<ul><li><p>Setup</p><ol><li>Read \(n\) &amp; validate it.</li></ol>"
+        list_html = (r"<ul><li><p><i>Setup</i></p><ol><li>Read \(n\) &amp; <i>validate</i> it.</li></ol>"
                      "<p>Keep this note with the same item.</p></li></ul>")
-        ordered_html = (list_html + "<sample>1</sample><p>First explanation.</p>"
+        ordered_html = (list_html + "<sample>1</sample><h3><i>First explanation.</i></h3>"
                         "<sample>2</sample><p>Second explanation.</p>")
         ordered = self.client.patch(admin_url, headers=self.write_headers,
                                     json={"statement_html": ordered_html, "samples": samples})
@@ -685,7 +688,8 @@ class ArchiveTests(unittest.TestCase):
             invalid = self.client.patch(admin_url, headers=self.write_headers, json={"statement_html": bad_html})
             self.assertEqual(invalid.status_code, 400)
         for bad_html in ("<li>Orphan</li>", "<ul><p>Not a list item</p></ul>",
-                         "<ul><li onclick='bad()'>Unsafe</li></ul>", "<ol><li><script>bad()</script></li></ol>"):
+                         "<ul><li onclick='bad()'>Unsafe</li></ul>", "<ol><li><script>bad()</script></li></ol>",
+                         "<p><i onclick='bad()'>Unsafe</i></p>", "<h3><i><p>Invalid nesting</p></i></h3>"):
             invalid = self.client.patch(admin_url, headers=self.write_headers, json={"statement_html": bad_html})
             self.assertEqual(invalid.status_code, 400)
 
