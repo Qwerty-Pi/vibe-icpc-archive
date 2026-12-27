@@ -11,21 +11,16 @@
 <body class="mathjax-ignore">
   {% include "header.html" %}
   <main class="frame contest-detail">
-    <a class="pdf-link" href="{{ url_for('contest_page', contest_id=contest.id) }}">← Contest details</a>
-    <h1>{{ contest.title }}</h1>
+    <h1><a href="{{ url_for('contest_page', contest_id=contest.id) }}">{{ contest.title }}</a></h1>
     {% if problems %}
-      <nav class="coverage-panel" aria-labelledby="problems-title">
-        <h2 id="problems-title">All problems</h2>
-        <ul class="contest-problems">
-          {% for problem in problems %}
-            <li><a class="pdf-link mathjax-process" href="#problem-{{ problem.label }}">Problem {{ problem.label }}{% if problem.title %} · {{ problem.title }}{% endif %}</a></li>
-          {% endfor %}
-        </ul>
-      </nav>
       {% set heading_level = 3 %}
       {% for problem in problems %}
         <article id="problem-{{ problem.label }}" class="coverage-panel" aria-labelledby="title-{{ problem.label }}">
-          <h2 id="title-{{ problem.label }}" class="mathjax-process">Problem {{ problem.label }}{% if problem.title %} · {{ problem.title }}{% endif %}</h2>
+          <h2 id="title-{{ problem.label }}" class="mathjax-process">
+            <a href="{{ url_for('problem_page', contest_id=contest.id, label=problem.label) }}">
+                Problem {{ problem.label }}{% if problem.title %} · {{ problem.title }}{% endif %}
+            </a>
+          </h2>
           {% include "problem_content.html" %}
         </article>
       {% endfor %}

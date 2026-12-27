@@ -316,14 +316,23 @@ selectedcontent > * {
     font-weight: 400;
 }
 
+/* header black more beautiful */
 a {
     text-decoration: none;
     color: var(--dark-green);
     font-weight: 600;
 }
 
+h1 a, h2 a, h3 a {
+    color: black;
+}
+
 footer {
     text-align: center;
+}
+
+.sample-table td {
+    vertical-align: top;
 }
 
 .sample-table pre {
