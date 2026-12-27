@@ -354,3 +354,7 @@ footer {
 .problem-container ul, .problem-container ol {
     padding-inline-start: 2em; /* 40px default too much? */
 }
+
+hr {
+    border: 1px solid color-mix(in srgb, transparent 50%, var(--background-color) 50%);
+}

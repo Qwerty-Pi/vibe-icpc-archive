@@ -15,7 +15,7 @@ from shlex import quote
 from time import monotonic
 from uuid import uuid4
 
-from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, send_file, session, url_for
+from flask import Flask, Response, abort, flash, g, jsonify, redirect, render_template, request, send_file, session, url_for
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 from problem_figures import FIGURE_MARKER, crop_figure_svg, embed_figures, validate_figures
@@ -1104,8 +1104,25 @@ def create_app(data_dir=None):
     def contest_problems_page(contest_id):
         entry, _, path = contest_documents(contest_id)
         problems = titled_problems(contest_id, path)
-        _, statements = read_problem_statements(contest_id, path, problems) if problems else (None, [])
-        return render_template("contest_problems.html", contest=entry, problems=statements)
+        digest, statements = read_problem_statements(contest_id, path, problems) if problems else (None, [])
+        csrf = session.setdefault("csrf", token_urlsafe(32)) if digest and admin_signed_in() else None
+        return render_template("contest_problems.html", contest=entry, problems=statements,
+                               source_sha256=digest, csrf_token=csrf)
+
+    @app.post("/admin/contests/<contest_id>/problems/mark-unfinished")
+    def mark_contest_statements_unfinished(contest_id):
+        if not admin_signed_in() or not valid_csrf(request.form.get("csrf")):
+            abort(403)
+        entry, _, path = contest_documents(contest_id)
+        if not path:
+            abort(404)
+        digest = statement_digest(path)
+        if request.form.get("source_sha256") != digest:
+            return jsonify(error="The source PDF changed. Reload the contest problems page."), 409
+        with database(write=True) as db:
+            db.execute("DELETE FROM finished_statements WHERE contest_id = ? AND digest = ?", (entry["id"], digest))
+        flash("All statements in this contest are marked unfinished.", "contest-statement-status")
+        return redirect(url_for("contest_problems_page", contest_id=entry["id"]), code=303)
 
     @app.get("/contests/<contest_id>/problems/<label>")
     def problem_page(contest_id, label):

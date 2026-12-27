@@ -342,6 +342,45 @@ class ArchiveTests(unittest.TestCase):
         self.assertTrue(self.client.get(f"/api{problem_url}").json["finished_statement"])
         self.assertEqual(self.client.get("/admin/agent?format=json").json["jobs"][0]["label"], "B")
 
+    def test_admin_can_mark_a_contests_statements_unfinished(self):
+        writer = PdfWriter()
+        for page, label in enumerate("AB"):
+            writer.add_blank_page(100, 600)
+            writer.add_outline_item(f"Problem {label}: Test", page)
+        writer.write(self.data / "reset-booklet.pdf")
+        shutil.copyfile(self.data / "reset-booklet.pdf", self.data / "other-booklet.pdf")
+        self.sign_in()
+        contests = {contest["filename"]: contest["id"] for contest in self.client.get("/api/contests").json}
+        contest_id = contests["reset-booklet.pdf"]
+        other_id = contests["other-booklet.pdf"]
+        page_url = f"/contests/{contest_id}/problems"
+        reset_url = f"/admin{page_url}/mark-unfinished"
+        payload = {"statement_html": "<p>Keep this statement.</p>",
+                   "samples": [{"input": "1\n", "output": "2\n"}]}
+        for current_id, label in ((contest_id, "A"), (contest_id, "B"), (other_id, "A")):
+            response = self.client.patch(f"/admin/api/contests/{current_id}/problems/{label}",
+                                         headers=self.write_headers, json=payload)
+            self.assertEqual(response.status_code, 200)
+        page = self.client.get(page_url).get_data(as_text=True)
+        self.assertIn(f'action="{reset_url}"', page)
+        source, = re.findall(r'name="source_sha256" value="([a-f0-9]+)"', page)
+        form = {"source_sha256": source, "csrf": self.write_headers["X-Archive-CSRF"]}
+        self.assertEqual(self.make_client().post(reset_url, data=form).location, "/admin/login")
+        self.assertEqual(self.client.post(reset_url, data={"source_sha256": source}).status_code, 403)
+        self.assertEqual(self.client.post(reset_url, data={**form, "source_sha256": "stale"}).status_code, 409)
+        result = self.client.post(reset_url, data=form)
+        self.assertEqual(result.status_code, 303)
+        self.assertEqual(result.location, page_url)
+        self.assertIn(b"All statements in this contest are marked unfinished.", self.client.get(page_url).data)
+        for label in "AB":
+            saved = self.client.get(f"/api{page_url}/{label}").json
+            self.assertFalse(saved["finished_statement"])
+            self.assertEqual({key: saved[key] for key in payload}, payload)
+        queue = self.client.get("/admin/agent?format=json&limit=50").json["jobs"]
+        self.assertEqual([job["label"] for job in queue if job["contest_id"] == contest_id], ["A", "B"])
+        self.assertTrue(self.client.get(f"/api/contests/{other_id}/problems/A").json["finished_statement"])
+        self.assertEqual(self.client.post(reset_url, data=form).status_code, 303)
+
     def test_classification_queue_uses_saved_html_and_rejects_stale_results(self):
         shutil.copyfile(PDF, self.data / "classification.pdf")
         self.sign_in()

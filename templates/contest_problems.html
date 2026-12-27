@@ -12,13 +12,25 @@
   {% include "header.html" %}
   <main class="frame contest-detail">
     <h1><a href="{{ url_for('contest_page', contest_id=contest.id) }}">{{ contest.title }}</a></h1>
+    {% if csrf_token %}
+      <form method="post" class="problem-status"
+            action="{{ url_for('mark_contest_statements_unfinished', contest_id=contest.id) }}">
+        <input type="hidden" name="csrf" value="{{ csrf_token }}">
+        <input type="hidden" name="source_sha256" value="{{ source_sha256 }}">
+        <button type="submit" class="button secondary">Mark all statements unfinished</button>
+      </form>
+      {% for message in get_flashed_messages(category_filter=["contest-statement-status"]) %}
+        <p role="status">{{ message }}</p>
+      {% endfor %}
+    {% endif %}
     {% if problems %}
       {% set heading_level = 3 %}
       {% for problem in problems %}
+        <hr/>
         <article id="problem-{{ problem.label }}" class="problem-container" aria-labelledby="title-{{ problem.label }}">
           <h2 id="title-{{ problem.label }}" class="mathjax-process">
             <a href="{{ url_for('problem_page', contest_id=contest.id, label=problem.label) }}">
-                Problem {{ problem.label }}{% if problem.title %} · {{ problem.title }}{% endif %}
+                {{ problem.label }}.&nbsp;&nbsp;{{ problem.title }}
             </a>
           </h2>
           {% include "problem_content.html" %}

@@ -19,35 +19,28 @@
         <dt>Contest date</dt><dd>{{ contest.date or "Unknown" }}</dd>
         <dt>Level</dt><dd>{{ level_labels.get(contest.region, "Practice") }}</dd>
         {% if contest.area %}<dt>Region</dt><dd>{{ contest.area }}</dd>{% endif %}
-        {% if contest.filename %}<dt>PDF</dt><dd>{{ contest.filename }}</dd>{% endif %}
         {% if contest.pages %}<dt>Pages</dt><dd>{{ contest.pages }}</dd>{% endif %}
-        {% if contest.source %}<dt>Contest record</dt><dd><a class="pdf-link" href="{{ contest.source }}">Open source record ↗</a></dd>{% endif %}
-        {% if contest.source_pdf_url %}<dt>PDF source</dt><dd><a class="pdf-link" href="{{ contest.source_pdf_url }}">Open source PDF ↗</a></dd>{% endif %}
+        {% if contest.source_pdf_url %}<dt>Source</dt><dd>{{ contest.source_pdf_url }}</a></dd>{% endif %}
         {% if contest.attribution %}
           <dt>Publisher</dt><dd><a class="pdf-link" href="{{ contest.attribution.url }}">{{ contest.attribution.credit }}</a></dd>
           <dt>License</dt><dd><a class="pdf-link" href="{{ contest.attribution.license_url }}">{{ contest.attribution.license }}</a>
           {% if contest.attribution.evidence_url %} · <a class="pdf-link" href="{{ contest.attribution.evidence_url }}">Publisher’s notice ↗</a>{% endif %}</dd>
         {% endif %}
       </dl>
-      <div class="contest-downloads">
-        {% if statement %}
-          <a class="button primary" href="{{ statement }}" target="_blank" rel="noopener">View statement ↗</a>
-        {% else %}
-          <p>No statement PDF is available.</p>
-        {% endif %}
-        {% if contest.filename %}<a class="button secondary" href="{{ statement }}" download>Download statement</a>{% endif %}
-        {% if contest.tutorial_url %}<a class="button secondary" href="{{ contest.tutorial_url }}">Download tutorial</a>{% endif %}
+      <div class="contest-docs">
+        {% if statement %}<a class="button primary" href="{{ statement }}" target="_blank" rel="noopener">Statement PDF</a>{% endif %}
+        {% if contest.tutorial_url %}<a class="button secondary" href="{{ contest.tutorial_url }}" target="_blank" rel="noopener">Tutorial PDF</a>{% endif %}
+        {% if problems %}<a class="button secondary" href="{{ url_for('contest_problems_page', contest_id=contest.id) }}">Statement HTML</a>{% endif %}
       </div>
     </article>
     <section class="coverage-panel" aria-labelledby="problems-title">
       <h2 id="problems-title">Problems</h2>
       {% if problems %}
-        <a class="button secondary" href="{{ url_for('contest_problems_page', contest_id=contest.id) }}">View all problems as HTML</a>
-        <ol class="contest-problems">
+        <ul class="contest-problem-list">
           {% for label, title, start, end in problems %}
-            <li><a class="pdf-link mathjax-process" href="{{ url_for('problem_page', contest_id=contest.id, label=label) }}" target="_blank" rel="noopener">Problem {{ label }}{% if title %} · {{ title }}{% endif %}</a></li>
+            <li><a class="pdf-link mathjax-process" href="{{ url_for('problem_page', contest_id=contest.id, label=label) }}" target="_blank" rel="noopener">{{ label }}.&nbsp;&nbsp;{{ title }}</a></li>
           {% endfor %}
-        </ol>
+        </ul>
       {% else %}
         <p>No individual problems could be indexed from the archived statement.</p>
       {% endif %}

@@ -77,6 +77,8 @@ The token grants access to the queue, problem-only PDFs, and HTML statement upda
 
 The queue shows indexed problems with local PDFs whose **Finished statement** flag is off. Existing statements start unfinished, including HTML generated from a PDF. Submitting HTML through the update endpoint marks it finished. Admins can toggle the flag on the problem page. Turning it off returns the problem to the queue and preserves the saved HTML. Listing and downloading jobs leave them pending. `limit` accepts 1–50, and `after` accepts the returned `next_cursor` for pagination. Jobs are listed without being reserved for a particular agent.
 
+On a contest’s all-problems page, admins can use **Mark all statements unfinished** to return the entire contest to the transcription queue while retaining the saved statements, samples, and figures.
+
 ### Tags and difficulty
 
 Select **Tags and difficulty** on `/admin/agent`, or fetch `GET /admin/agent?queue=classification&format=json`. Only problems marked **Finished statement** with saved HTML are eligible. Each job contains the saved `statement_html`, its `statement_sha256`, the `source_sha256`, and its `update_url`. Submit a PATCH to that URL with both hashes, a `tags` array, and `difficulty` set to `easy`, `medium`, or `hard`. Use the same credentials as for transcription jobs.
