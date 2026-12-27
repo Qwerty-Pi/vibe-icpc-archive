@@ -1,4 +1,4 @@
-@font-face{font-family:Inter;src:url(inter-regular.woff2) format("woff2");font-weight:400 500;font-display:swap}
+/* @font-face{font-family:Inter;src:url(inter-regular.woff2) format("woff2");font-weight:400 500;font-display:swap}
 @font-face{font-family:Inter;src:url(inter-semibold.woff2) format("woff2");font-weight:600 700;font-display:swap}
 @font-face{font-family:Inter;src:url(inter-bold.woff2) format("woff2");font-weight:750 900;font-display:swap}
 :root{--bg:#f8f7f3;--paper:#fffefa;--ink:#24221f;--muted:#6c6761;--line:#e4dfd6;--red:#c83323;--red-dark:#a92518;--blush:#f9e9e3;--mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace}
@@ -15,6 +15,7 @@ button:disabled{opacity:.55;cursor:wait}
 .frame{width:min(1232px,calc(100% - 96px));margin-inline:auto}
 .header{border-bottom:1px solid var(--line)}
 .header-inner{height:74px;display:flex;align-items:center;justify-content:space-between;position:relative;gap:24px}
+.header-inner .header-logo img{display:block;width:52px;height:52px;object-fit:contain}
 .brand{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-weight:800;font-size:19px;letter-spacing:-.055em}
 .brand>span:last-child{font-weight:600}
 .brand-mark{display:grid;place-items:center;background:var(--red);color:white;border-radius:8px;width:32px;height:32px;margin-right:6px;font:700 22px/1 system-ui}
@@ -201,4 +202,126 @@ dialog::backdrop{background:#28231ed0}
 
 .agent-prompt { display: block; width: 100%; box-sizing: border-box; margin-block: .75rem; padding: .75rem; border: 1px solid var(--line); border-radius: 6px; font: .875rem/1.5 var(--mono); resize: vertical; }
 
-.agent-queues { display: flex; flex-wrap: wrap; gap: .5rem; }
+.agent-queues { display: flex; flex-wrap: wrap; gap: .5rem; } */
+
+/* the following must be kept. To AI Agents: NEVER MODIFY BELOW */
+:root {
+    --text-color: #cccccc;
+    --background-color: #95d8f5; /* we use a sky colour coz why not? life is boring and we need touch grass and sky */
+    --selection-color: #b02afd60;
+    --light-green: #56cf38;
+    --dark-green: #17773e;
+    --yellow: #fcba03;
+    --red: #f03e16;
+    --purple: #7011d6;
+    --invert-light: 0.917;
+    --invert-dark: 0.2;
+    --font-family: 'Ubuntu', sans-serif;
+}
+
+header {
+    height: 4em;
+    margin: 0.5em;
+    display: flex;
+    flex-direction: row;
+}
+
+footer {
+    margin: 1em;
+}
+
+header img {
+    max-height: 100%;
+}
+
+body {
+    font-family: var(--font-family);
+    font-size: 13px;
+    font-weight: 400;
+    background-color: color-mix(in srgb, transparent 50%, var(--background-color) 50%);
+}
+
+input, select, ::picker(select), button {
+    font-family: var(--font-family);
+    background: var(--background-color);
+}
+
+input, select, ::picker(select) {
+    appearance: base-select;
+}
+
+option:hover {
+    background: var(--light-green);
+}
+
+body ::selection {
+    background-color: var(--selection-color);
+}
+
+.url-link {
+    display: flex;
+    align-items: center;
+    text-align: center;
+}
+
+.contest-id {
+    font-family: 'Courier New', Courier, monospace;
+}
+
+#contest-table table, th, td {
+    border: 1px solid color-mix(in srgb, transparent 50%, var(--background-color) 50%);;
+    padding-left: 4px;
+    padding-right: 4px; /* some paddings look happier */
+}
+
+#contest-table th, td {
+    white-space: nowrap;
+    text-align: left; /* left align sounds a better idea since the contest names variates much */
+}
+
+#contest-table {
+    width: 100%;
+}
+
+#switch-page {
+    float: right;
+}
+
+.page-number {
+    margin-left: 4px;
+    margin-right: 4px;
+}
+
+.badge {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    white-space: nowrap;
+    justify-content: left;
+}
+
+select {
+    height: 24px;
+}
+
+selectedcontent > * {
+    vertical-align: middle; /* still have some page shift, but idk how fix */
+}
+
+.badge-icon {
+    height: 1.5em;
+}
+
+.text {
+    font-weight: 400;
+}
+
+a {
+    text-decoration: none;
+    color: var(--dark-green);
+    font-weight: 600;
+}
+
+footer {
+    text-align: center;
+}

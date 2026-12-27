@@ -6,13 +6,10 @@
   <title>{{ contest.title }} · ICPC Archive</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   {% if has_title_math %}{% include "mathjax.html" %}{% endif %}
+    {% include "head.html" %}
 </head>
 <body class="mathjax-ignore">
-  <header class="header">
-    <div class="frame header-inner">
-      <a class="brand" href="{{ url_for('home') }}">ICPC Archive</a>
-    </div>
-  </header>
+  {% include "header.html" %}
   <main class="frame contest-detail">
     <a class="pdf-link" href="{{ url_for('home') }}">← Browse contests</a>
     <article class="coverage-panel" aria-labelledby="contest-title">
@@ -57,5 +54,6 @@
       {% endif %}
     </section>
   </main>
+  {% include "footer.html" %}
 </body>
 </html>

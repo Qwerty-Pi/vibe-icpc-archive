@@ -6,158 +6,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ICPC </title>
   {% if is_admin %}<meta name="archive-csrf" content="{{ csrf_token }}">{% endif %}
-  <!-- <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"> -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <script src="{{ url_for('static', filename='archive.js') }}" defer></script>
-
-
-<!-- google icons. can I just call it once? -->
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=settings" />
-
-<!-- ubuntu font -->
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,200..900;1,200..900&family=Ubuntu:ital,wght@0,300;0,400;0,500;0,700;1,300;1,400;1,500;1,700&display=swap" rel="stylesheet">
-
-<style>
-    /* from general-wiki */
-    :root {
-        --text-color: #cccccc;
-        --background-color: #95d8f5; /* we use a sky colour coz why not? life is boring and we need touch grass and sky */
-        --selection-color: #b02afd60;
-        --light-green: #56cf38;
-        --dark-green: #17773e;
-        --yellow: #fcba03;
-        --red: #f03e16;
-        --purple: #7011d6;
-        --invert-light: 0.917;
-        --invert-dark: 0.2;
-        --font-family: 'Ubuntu', sans-serif;
-    }
-
-    header {
-        height: 4em;
-        margin: 0.5em;
-        display: flex;
-        flex-direction: row;
-    }
-
-    footer {
-        margin: 1em;
-    }
-
-    header img {
-        max-height: 100%;
-    }
-    
-    body {
-        font-family: var(--font-family);
-        font-size: 13px;
-        font-weight: 400;
-        background-color: color-mix(in srgb, transparent 50%, var(--background-color) 50%);
-    }
-
-    input, select, ::picker(select), button {
-        font-family: var(--font-family);
-        background: var(--background-color);
-    }
-
-    input, select, ::picker(select) {
-        appearance: base-select;
-    }
-
-    option:hover {
-        background: var(--light-green);
-    }
-
-    body ::selection {
-        background-color: var(--selection-color);
-    }
-
-    .url-link {
-        display: flex;
-        align-items: center;
-        text-align: center;
-    }
-
-    .contest-id {
-        font-family: 'Courier New', Courier, monospace;
-    }
-
-    #contest-table table, th, td {
-        border: 1px solid color-mix(in srgb, transparent 50%, var(--background-color) 50%);;
-        padding-left: 4px;
-        padding-right: 4px; /* some paddings look happier */
-    }
-
-    #contest-table th, td {
-        white-space: nowrap;
-        text-align: left; /* left align sounds a better idea since the contest names variates much */
-    }
-
-    #contest-table {
-        width: 100%;
-    }
-
-    #switch-page {
-        float: right;
-    }
-
-    .page-number {
-        margin-left: 4px;
-        margin-right: 4px;
-    }
-
-    .badge {
-        display: flex;
-        flex-direction: row;
-        align-items: center;
-        white-space: nowrap;
-        justify-content: left;
-    }
-
-    select {
-        height: 24px;
-    }
-
-    selectedcontent > * {
-        vertical-align: middle; /* still have some page shift, but idk how fix */
-    }
-    
-    .badge-icon {
-        height: 1.5em;
-    }
-
-    .text {
-        font-weight: 400;
-    }
-
-    a {
-        text-decoration: none;
-        color: var(--dark-green);
-        font-weight: 600;
-    }
-
-    footer {
-        text-align: center;
-    }
-</style>
-
+    {% include "head.html" %}
 </head>
 
 <body data-can-manage="{{ 'true' if is_admin else 'false' }}">
-    <header>
-        <a href="/"><img src="{{ url_for('static', filename='logo.png')}}"></a>
-        {% if is_admin %}
-            <a class="url-link" href="{{ url_for('agent_jobs') }}">Agent jobs</a>
-        {% else %}
-            <a class="url-link" href="{{ url_for('admin') }}">
-                <span class="material-symbols-outlined">
-                    settings
-                </span>
-            </a>
-
-        {% endif %}
-    </header>
+    {% include "header.html" %}
     <main>
         <h1>Contests</h1>
         <section>
@@ -212,6 +67,6 @@
     </section>
 
     </main>
-  <footer>Meh this is a footer. All files are not own by me and just for educational purposes. @QwertyPi, Dec 2026</footer>
+    {% include "footer.html" %}
 </body>
 </html>

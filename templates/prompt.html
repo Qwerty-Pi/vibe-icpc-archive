@@ -5,13 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Prompt gallery · ICPC Archive</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    {% include "head.html" %}
 </head>
 <body>
-  <header class="header">
-    <div class="frame header-inner">
-      <a class="brand" href="{{ url_for('admin') }}">ICPC Archive</a>
-    </div>
-  </header>
+  {% with header_destination='admin' %}
+    {% include "header.html" %}
+  {% endwith %}
   <main class="frame contest-detail">
     <a class="pdf-link" href="{{ url_for('agent_jobs') }}">← Agent jobs</a>
     <div class="section-head">
@@ -39,5 +38,6 @@
     <p>No saved prompts yet.</p>
     {% endfor %}
   </main>
+  {% include "footer.html" %}
 </body>
 </html>

@@ -7,14 +7,14 @@
   <title>Agent jobs · ICPC Archive</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   {% if prompt_header %}<script src="{{ url_for('static', filename='agent.js') }}" defer></script>{% endif %}
+    {% include "head.html" %}
 </head>
 <body>
-  <header class="header">
-    <div class="frame header-inner">
-      <a class="brand" href="{{ url_for('admin') }}">ICPC Archive</a>
-      <a class="button secondary" href="{{ url_for('agent_jobs', format='json', queue=queue if queue == 'classification' else None) }}">Get next job as JSON</a>
-    </div>
-  </header>
+  {% with header_destination='admin',
+          header_action_url=url_for('agent_jobs', format='json', queue=queue if queue == 'classification' else None),
+          header_action_label='Get next job as JSON' %}
+    {% include "header.html" %}
+  {% endwith %}
   <main class="frame contest-detail">
     <h1>Agent jobs</h1>
     <nav class="agent-queues" aria-label="Agent queues">
@@ -94,5 +94,6 @@ Submit the five header fields, samples, figures, and the transcription as statem
       {% endif %}
     </section>
   </main>
+  {% include "footer.html" %}
 </body>
 </html>

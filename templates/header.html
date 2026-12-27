@@ -1,0 +1,18 @@
+<header{% if not catalog_header %} class="header"{% endif %}>
+  <div class="{{ 'catalog-header-inner' if catalog_header else 'frame header-inner' }}">
+    <a class="header-logo" href="{{ url_for(header_destination|default('home')) }}">
+      <img src="{{ url_for('static', filename='logo.png') }}" alt="ICPC Archive">
+    </a>
+    {% if catalog_header %}
+      {% if is_admin %}
+        <a class="url-link" href="{{ url_for('agent_jobs') }}">Agent jobs</a>
+      {% else %}
+        <a class="url-link" href="{{ url_for('admin') }}" aria-label="Manage problemsets">
+          <span class="material-symbols-outlined" aria-hidden="true">settings</span>
+        </a>
+      {% endif %}
+    {% elif header_action_url %}
+      <a class="button secondary" href="{{ header_action_url }}">{{ header_action_label }}</a>
+    {% endif %}
+  </div>
+</header>

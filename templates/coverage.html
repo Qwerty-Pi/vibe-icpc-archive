@@ -6,14 +6,12 @@
   <title>Contest coverage · ICPC Archive</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <script src="{{ url_for('static', filename='coverage.js') }}" defer></script>
+    {% include "head.html" %}
 </head>
 <body>
-  <header class="header">
-    <div class="frame header-inner">
-      <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">⌘</span>ICPC <span>Archive</span></a>
-      <a class="button secondary" href="{{ url_for('admin') }}">Manage problemsets</a>
-    </div>
-  </header>
+  {% with header_action_url=url_for('admin'), header_action_label='Manage problemsets' %}
+    {% include "header.html" %}
+  {% endwith %}
   <main class="frame coverage">
     <div class="section-head"><div><h1>Contest coverage</h1><p>Contest evidence and PDF availability by edition year.</p></div></div>
     <section class="coverage-panel" aria-labelledby="log-title">
@@ -60,5 +58,6 @@
       </div>
     </section>
   </main>
+  {% include "footer.html" %}
 </body>
 </html>

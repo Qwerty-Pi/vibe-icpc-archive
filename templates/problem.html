@@ -6,13 +6,10 @@
   <title>Problem {{ label }}{% if title %} · {{ title|replace("\\(", "")|replace("\\)", "") }}{% endif %} · {{ contest.title }}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   {% if problem.html or '\\(' in title %}{% include "mathjax.html" %}{% endif %}
+    {% include "head.html" %}
 </head>
 <body class="mathjax-ignore">
-  <header class="header">
-    <div class="frame header-inner">
-      <a class="brand" href="{{ url_for('home') }}">ICPC Archive</a>
-    </div>
-  </header>
+  {% include "header.html" %}
   <main class="frame contest-detail">
     <a class="pdf-link" href="{{ url_for('contest_page', contest_id=contest.id) }}">← {{ contest.title }}</a>
     <article class="coverage-panel" aria-labelledby="problem-title">
@@ -37,5 +34,6 @@
       <iframe class="problem-statement" src="{{ statement }}" title="Statement PDF for Problem {{ label }}"></iframe>
     </article>
   </main>
+  {% include "footer.html" %}
 </body>
 </html>

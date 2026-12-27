@@ -5,13 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ 'Edit prompt' if prompt else 'New prompt' }} · ICPC Archive</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    {% include "head.html" %}
 </head>
 <body>
-  <header class="header">
-    <div class="frame header-inner">
-      <a class="brand" href="{{ url_for('admin') }}">ICPC Archive</a>
-    </div>
-  </header>
+  {% with header_destination='admin' %}
+    {% include "header.html" %}
+  {% endwith %}
   <main class="frame contest-detail">
     <a class="pdf-link" href="{{ url_for('edit_agent_prompt') }}">← Prompt gallery</a>
     <section class="coverage-panel" aria-labelledby="prompt-title">
@@ -43,5 +42,6 @@
       {% endif %}
     </section>
   </main>
+  {% include "footer.html" %}
 </body>
 </html>

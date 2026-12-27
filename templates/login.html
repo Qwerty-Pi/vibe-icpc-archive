@@ -6,13 +6,10 @@
   <meta name="theme-color" content="#f8f7f3">
   <title>Archive sign-in · ICPC Archive</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    {% include "head.html" %}
 </head>
 <body>
-  <header class="header">
-    <div class="frame header-inner">
-      <a class="brand" href="/" aria-label="ICPC Archive home"><span class="brand-mark" aria-hidden="true">⌘</span>ICPC <span>Archive</span></a>
-    </div>
-  </header>
+  {% include "header.html" %}
   <main class="frame">
     <section class="login-panel" aria-labelledby="login-title">
       <h1 id="login-title">Archive sign-in</h1>
@@ -28,5 +25,6 @@
       {% endif %}
     </section>
   </main>
+  {% include "footer.html" %}
 </body>
 </html>
