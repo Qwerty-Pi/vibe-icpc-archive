@@ -11,7 +11,6 @@ const search = $("#search");
 const year = $("#year");
 const region = $("#region");
 const area = $("#area");
-const status = $("#archive-status");
 const canManage = document.body.dataset.canManage === "true";
 const imageDir = "/static/";
 let contests = [];
@@ -74,10 +73,10 @@ const RegionIcons = {
 };
 
 function contestBadge(label, filename) {
-    const badge = element("div", "level-badge");
-    const icon = image("level-icon", filename);
+    const badge = element("div", "badge");
+    const icon = image("badge-icon", filename);
     icon.alt = "";
-    badge.append(icon, element("span", "level-text", label));
+    badge.append(icon, element("span", "badge-text", label));
     return badge;
 }
 
@@ -196,13 +195,9 @@ function render() {
     if (!left.year || !right.year) return Number(Boolean(right.year)) - Number(Boolean(left.year)) || alpha;
     return right.year - left.year || alpha;
   });
-  $("#collection-total").textContent = contests.length + (contests.length === 1 ? " contest" : " contests");
   const totalPages = Math.ceil(matches.length / pageSize);
   page = Math.max(1, Math.min(page, totalPages));
   const start = (page - 1) * pageSize;
-  status.textContent = matches.length
-    ? `Showing ${start + 1}–${Math.min(start + pageSize, matches.length)} of ${matches.length} problemsets`
-    : "No problemsets to show";
   const visible = matches.slice(start, start + pageSize);
   contestRows.replaceChildren(...visible.map(contestRow));
   const pages = $("#catalog-pages");
@@ -213,7 +208,7 @@ function render() {
       page += direction;
       render();
       $("#catalog-title").scrollIntoView({block: "start"});
-      (pages.querySelector("button:not(:disabled)") || status).focus();
+      (pages.querySelector("button:not(:disabled)")).focus();
     };
     const previous = button("Previous", "button secondary", move(-1));
     previous.disabled = page === 1;
@@ -310,7 +305,6 @@ async function finishMutation(version, message) {
   try {
     await loadContests();
   } catch {
-    status.textContent = "The change was saved. Reload the page to refresh the archive.";
   }
 }
 
@@ -447,8 +441,6 @@ function uploadDialog(bulk, suggested) {
 document.querySelectorAll("[data-upload]").forEach((item) => {
   item.addEventListener("click", () => uploadDialog(item.dataset.upload === "bulk"));
 });
-$("[data-close]").addEventListener("click", closeDialog);
-modal.addEventListener("cancel", (event) => { event.preventDefault(); closeDialog(); });
 document.addEventListener("click", (event) => {
   if (!event.target.closest(".card-tools")) closeMenus();
 });
@@ -464,7 +456,6 @@ search.addEventListener("input", resetPage);
 [year, region, area].forEach((field) => field.addEventListener("change", resetPage));
 
 loadContests().catch(() => {
-  status.textContent = "The archive could not be loaded.";
   const row = element("tr", "archive-empty");
   const cell = element("td");
   cell.colSpan = canManage ? 7 : 6;
