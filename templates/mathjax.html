@@ -1,5 +1,8 @@
 <script>
   window.MathJax = {
+    output: {
+      fontPath: "https://unpkg.com/@mathjax/mathjax-newcm-font@4.1.3"
+    },
     tex: {
       packages: ["base", "ams"],
       inlineMath: [["\\(", "\\)"]],
@@ -8,4 +11,4 @@
     options: { ignoreHtmlClass: "mathjax-ignore", processHtmlClass: "mathjax-process" }
   };
 </script>
-<script defer src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js"></script>
+<script defer crossorigin="anonymous" src="https://unpkg.com/mathjax@4.1.3/tex-chtml.js"></script>
