@@ -52,7 +52,7 @@ The script stores one HTML fragment per detected problem under `.problem-html/` 
 ## Problem statement API
 
 - `GET /api/contests/{contest_id}/problems/{label}` returns `contest_id`, `label`, `title`, `statement_html`, `finished_statement`, and `pdf_url`. The HTML is a MathJax-ready fragment or `null` when no transcription is available.
-- `PATCH /admin/api/contests/{contest_id}/problems/{label}` accepts JSON such as `{"statement_html":"<p>Updated statement.</p>"}` and returns the updated statement. The fragment accepts text-only `p`, `h3`, and `pre` elements and numbered `figure` and `sample` markers, all without attributes. Use MathJax delimiters inside paragraph text.
+- `PATCH /admin/api/contests/{contest_id}/problems/{label}` accepts JSON such as `{"statement_html":"<p>Updated statement.</p>"}` and returns the updated statement. The fragment accepts text-only `p`, `h3`, and `pre` elements, `ul` or `ol` lists of `li` items, and numbered `figure` and `sample` markers, all without attributes. Put a sublist inside its parent `li`. Use MathJax delimiters inside paragraph text.
 
 The statement API exposes five separate header fields: `problem_name`, `input_limit`, `output_limit`, `time_limit`, and `memory_limit`. Send each as a string using the value and units printed in the PDF, or `null` if the header is absent. Omitting a field in PATCH preserves its saved value. Input and output header values can be filenames or standard streams. Keep the body’s Input and Output sections in `statement_html`.
 

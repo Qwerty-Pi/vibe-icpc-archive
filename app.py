@@ -91,6 +91,14 @@ STATEMENT_FIGURE_INSTRUCTIONS = (
     '<figure>2</figure> for the second, and so on. The archive replaces the markers with lossless SVG '
     'crops from the PDF. Use figures: [] if there are no figures.'
 )
+STATEMENT_LIST_INSTRUCTIONS = (
+    "Use <ul> for bullet lists and <ol> for numbered lists, with one <li> per item. "
+    "If the PDF introduces a list with prose, put that prose in a <p> and place the complete list "
+    "immediately after </p>. Keep the entire list together. "
+    "For example: <p>The input consists of:</p><ul><li>One integer.</li><li>One string.</li></ul>. "
+    "Put a sublist inside its parent <li>. Keep any follow-up paragraph that belongs to that item "
+    "inside the same <li> after the sublist. Omit typed bullets and item numbers and use no attributes."
+)
 DEFAULT_STATEMENT_PROMPT = (
     "Preserve the statement, constraints, input, output, examples, and notes in order. "
     "Transcribe the content without solving the problem or inventing omitted details. "
@@ -1020,6 +1028,7 @@ def create_app(data_dir=None):
                     STATEMENT_HEADER_INSTRUCTIONS,
                     STATEMENT_SAMPLE_INSTRUCTIONS,
                     guidance,
+                    STATEMENT_LIST_INSTRUCTIONS,
                     STATEMENT_FIGURE_INSTRUCTIONS,
                     "Send the five header fields, samples, figures, statement_html, and source_sha256 to update_url using PATCH.",
                     "Fetch the queue again after a successful update. An empty jobs array means no pending work after the current cursor.",
@@ -1033,7 +1042,8 @@ def create_app(data_dir=None):
         return render_template("agent.html", jobs=jobs, queue=queue, prompt_header=prompt_header,
                                classification_instructions=classification_instructions,
                                formatting=guidance, header_instructions=STATEMENT_HEADER_INSTRUCTIONS,
-                               sample_instructions=STATEMENT_SAMPLE_INSTRUCTIONS, figure_instructions=STATEMENT_FIGURE_INSTRUCTIONS,
+                               sample_instructions=STATEMENT_SAMPLE_INSTRUCTIONS, list_instructions=STATEMENT_LIST_INSTRUCTIONS,
+                               figure_instructions=STATEMENT_FIGURE_INSTRUCTIONS,
                                csrf_token=csrf,
                                next_cursor=next_cursor, limit=limit)
 
@@ -1144,7 +1154,7 @@ def create_app(data_dir=None):
         payload = request.get_json(silent=True)
         html = payload.get("statement_html") if isinstance(payload, dict) else None
         if not isinstance(html, str) or not (html := validate_html(html)):
-            raise Invalid("Provide statement_html with text blocks and optional numbered <figure> and <sample> markers.")
+            raise Invalid("Provide statement_html with text blocks, lists, and optional numbered <figure> and <sample> markers.")
         digest = statement_digest(path)
         if "source_sha256" in payload and payload["source_sha256"] != digest:
             return jsonify(error="The source PDF changed. Fetch the job again."), 409

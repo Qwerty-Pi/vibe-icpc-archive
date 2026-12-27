@@ -453,6 +453,8 @@ class ArchiveTests(unittest.TestCase):
         self.assertIn('href="/admin/agent/prompt"', prompt)
         queue = self.client.get("/admin/agent?format=json").json
         self.assertIn(formatting, queue["instructions"])
+        list_guidance = next(instruction for instruction in queue["instructions"] if "Use <ul> for bullet lists" in instruction)
+        self.assertIn(list_guidance, unescape(prompt))
         self.assertTrue(any(interactive in instruction and example in instruction for instruction in queue["instructions"]))
         self.assertNotIn("Preserve the statement, constraints", " ".join(queue["instructions"]))
 
@@ -626,7 +628,9 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(cleared.json["samples"], [])
         self.assertEqual(self.client.get(api_url).json["samples"], [])
 
-        ordered_html = ("<p>Before samples.</p><sample>1</sample><p>First explanation.</p>"
+        list_html = (r"<ul><li><p>Setup</p><ol><li>Read \(n\) &amp; validate it.</li></ol>"
+                     "<p>Keep this note with the same item.</p></li></ul>")
+        ordered_html = (list_html + "<sample>1</sample><p>First explanation.</p>"
                         "<sample>2</sample><p>Second explanation.</p>")
         ordered = self.client.patch(admin_url, headers=self.write_headers,
                                     json={"statement_html": ordered_html, "samples": samples})
@@ -634,10 +638,15 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(self.client.get(api_url).json["samples"], samples)
         page = self.client.get(url).get_data(as_text=True)
         for rendered in (page, self.client.get(url.rsplit("/", 1)[0]).get_data(as_text=True)):
+            self.assertIn(list_html, rendered)
             self.assertRegex(rendered, r"(?s)Sample input #1.*First explanation\..*Sample input #2.*Second explanation\.")
             self.assertEqual(rendered.count('class="sample-table"'), 2)
         for bad_html in ("<sample>2</sample><sample>1</sample>", "<sample>1</sample><sample>1</sample>",
                          "<sample>1</sample>", "<sample>1</sample><sample>3</sample>"):
+            invalid = self.client.patch(admin_url, headers=self.write_headers, json={"statement_html": bad_html})
+            self.assertEqual(invalid.status_code, 400)
+        for bad_html in ("<li>Orphan</li>", "<ul><p>Not a list item</p></ul>",
+                         "<ul><li onclick='bad()'>Unsafe</li></ul>", "<ol><li><script>bad()</script></li></ol>"):
             invalid = self.client.patch(admin_url, headers=self.write_headers, json={"statement_html": bad_html})
             self.assertEqual(invalid.status_code, 400)
 

@@ -344,5 +344,13 @@ footer {
 }
 
 .problem-container img {
-    zoom: 1.3;
+    zoom: 1.3; /* why I don't know this exist before */
+}
+
+.problem-container > ul, .problem-container > ol {
+    margin-top: -1em; /* stick to previous paragraph */
+}
+
+.problem-container ul, .problem-container ol {
+    padding-inline-start: 2em; /* 40px default too much? */
 }

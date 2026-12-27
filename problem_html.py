@@ -28,6 +28,7 @@ RELATION = r"<=|>=|!=|[≤≥≠<>]"
 COMPARISON = re.compile(rf"(?<![\w.]){TERM}(?:\s*(?:{RELATION})\s*{TERM})+(?![\w.])")
 OPERATORS = {"≤": r"\le ", "≥": r"\ge ", "≠": r"\ne ", "<=": r"\le ", ">=": r"\ge ", "!=": r"\ne "}
 BLOCK_TAGS = {"h3", "p", "pre"}
+LIST_TAGS = {"ul", "ol"}
 SAMPLE_MARKER = re.compile(r"<sample>(" + FIGURE_NUMBER.pattern + r")</sample>")
 
 
@@ -105,21 +106,41 @@ def html_path(data, digest, label):
     return data / ".problem-html" / digest / f"problem-{label}.html"
 
 
+def valid_list(node, depth=0):
+    if depth >= 32 or node.attrib or (node.text or "").strip() or not len(node):
+        return False
+    return all(
+        item.tag == "li" and not item.attrib and not (item.tail or "").strip()
+        and ((item.text or "").strip() or len(item))
+        and all(
+            (child.tag == "p" and not child.attrib and not len(child) and (child.text or "").strip())
+            or (child.tag in LIST_TAGS and valid_list(child, depth + 1))
+            for child in item
+        )
+        for item in node
+    )
+
+
 def validate_html(html):
-    """Allow only text in the block elements the exporter produces."""
+    """Allow text blocks, lists, and numbered statement markers."""
     try:
         root = ElementTree.fromstring("<article>" + html + "</article>")
     except (ValueError, ElementTree.ParseError):
         return None
-    if (root.text or "").strip() or any(
-        node.attrib or len(node) or (node.tail or "").strip()
-        or (not FIGURE_NUMBER.fullmatch(node.text or "") if node.tag in {"figure", "sample"} else node.tag not in BLOCK_TAGS)
-        for node in root
-    ):
+    if (root.text or "").strip():
         return None
     for node in root:
+        if node.attrib or (node.tail or "").strip():
+            return None
+        if node.tag in LIST_TAGS:
+            if not valid_list(node):
+                return None
+        elif len(node) or (
+            not FIGURE_NUMBER.fullmatch(node.text or "") if node.tag in {"figure", "sample"} else node.tag not in BLOCK_TAGS
+        ):
+            return None
         node.tail = None
-    return Markup("\n".join(ElementTree.tostring(node, encoding="unicode") for node in root if node.text))
+    return Markup("\n".join(ElementTree.tostring(node, encoding="unicode") for node in root if node.text or len(node)))
 
 
 def split_sample_html(html):
