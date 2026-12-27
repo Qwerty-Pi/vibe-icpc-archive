@@ -8,6 +8,6 @@
 
 {% set level = level if level in labels else "practice" %}
 <div class="level-badge">
-    <img class="level-icon" src="{{ url_for('static', filename='level-icon-' + level + '.svg')}}">
+    <img class="level-icon" src="{{ url_for('static', filename='level/' + level + '.svg')}}">
     <span class="level-text">{{ labels[level] }}</span>
 </div>

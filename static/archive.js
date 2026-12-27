@@ -9,8 +9,8 @@ const actions = $("#modal-actions");
 const error = $("#modal-error");
 const search = $("#search");
 const year = $("#year");
-const region = $("#region");
-const area = $("#area");
+const levelFilter = $("#level");
+const regionFilter = $("#region");
 const canManage = document.body.dataset.canManage === "true";
 const imageDir = "/static/";
 let contests = [];
@@ -58,7 +58,7 @@ const LevelLabels = {
     "practice": "Practice"
 };
 
-const RegionIcons = {
+const RegionKeys = {
     "africa & arab": "africa-arab",
     "africa and arab": "africa-arab",
     "asia east": "asia-east",
@@ -72,6 +72,12 @@ const RegionIcons = {
     "northern eurasia": "northern-eurasia"
 };
 
+function contestRegionKey(contest) {
+  const label = contest.area?.trim().toLowerCase().replace(/\s+/g, " ");
+  if (!label && contest.region === "world-finals") return "international";
+  return Object.hasOwn(RegionKeys, label) ? RegionKeys[label] : undefined;
+}
+
 function contestBadge(label, filename) {
     const badge = element("div", "badge");
     const icon = image("badge-icon", filename);
@@ -84,7 +90,7 @@ function levelBadge(level) {
     if (!Object.hasOwn(LevelLabels, level)) {
         level = "practice";
     }
-    return contestBadge(LevelLabels[level], `level-icon-${level}.svg`);
+    return contestBadge(LevelLabels[level], `level/${level}.svg`);
 }
 
 function hasStatement(contest) {
@@ -138,9 +144,9 @@ function contestRow(contest) {
   const levelCell = element("td");
   levelCell.append(levelBadge(contest.region));
   const areaCell = element("td");
-  const areaKey = contest.area?.trim().toLowerCase().replace(/\s+/g, " ");
-  if (Object.hasOwn(RegionIcons, areaKey)) {
-    areaCell.append(contestBadge(contest.area, `region-${RegionIcons[areaKey]}.svg`));
+  const regionKey = contestRegionKey(contest);
+  if (regionKey) {
+    areaCell.append(contestBadge(contest.area?.trim() || "International", `region/${regionKey}.svg`));
   } else {
     areaCell.textContent = contest.area || "—";
   }
@@ -185,8 +191,8 @@ function render() {
   const query = search.value.trim().toLowerCase();
   const matches = contests.filter((contest) =>
     (!year.value || String(contest.year) === year.value) &&
-    (!region.value || contest.region === region.value) &&
-    (!area.value || contest.area === area.value) &&
+    (!levelFilter.value || contest.region === levelFilter.value) &&
+    (!regionFilter.value || contestRegionKey(contest) === regionFilter.value) &&
     (!query || [contest.title, contest.id, contest.filename, contest.region, LevelLabels[contest.region], contest.area]
       .some((value) => (value || "").toLowerCase().includes(query)))
   );
@@ -232,11 +238,6 @@ async function loadContests() {
   const years = [...new Set(contests.map((contest) => contest.year).filter(Boolean))].sort((a, b) => b - a);
   year.replaceChildren(new Option("All years", ""), ...years.map((value) => new Option(value)));
   if (years.includes(Number(previous))) year.value = previous;
-  const previousArea = area.value;
-  const areas = [...new Set(contests.map((contest) => contest.area).filter(Boolean))]
-    .sort((left, right) => left.localeCompare(right));
-  area.replaceChildren(new Option("All regions", ""), ...areas.map((value) => new Option(value, value)));
-  if (areas.includes(previousArea)) area.value = previousArea;
   render();
 }
 
@@ -453,7 +454,7 @@ function resetPage() {
 }
 
 search.addEventListener("input", resetPage);
-[year, region, area].forEach((field) => field.addEventListener("change", resetPage));
+[year, levelFilter, regionFilter].forEach((field) => field.addEventListener("change", resetPage));
 
 loadContests().catch(() => {
   const row = element("tr", "archive-empty");

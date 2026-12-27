@@ -26,11 +26,14 @@ from werkzeug.security import check_password_hash
 from discovery import (
     CATALOG_FILE, CATALOG_SOURCE, MIRROR_PROGRESS_FILE, OPEN_ALIASES, PRIVATE_PROGRESS_FILE, STATEMENT_DIRECTORIES,
     TUTORIAL_DIRECTORIES, PROGRESS_FILE, catalog_entries, coverage_rows, coverage_summary,
-    LEVEL_LABELS, area_label, level_key, official_title_evidence, read_json, saved_files, statement_pdf_ids, tutorial_pdf_ids,
+    area_label, level_key, official_title_evidence, read_json, saved_files, statement_pdf_ids, tutorial_pdf_ids,
+)
+
+from constants import (
+    REGIONS, LEVELS
 )
 
 ROOT = Path(__file__).resolve().parent
-REGIONS = LEVEL_LABELS
 ID_PATTERN = re.compile(r"[a-z0-9]+(?:[-_][a-z0-9]+)*")
 YEAR_PATTERN = re.compile(r"\b(?:19|20)\d{2}\b")
 FILE_LIMIT = 25 * 1024 * 1024
@@ -564,18 +567,22 @@ def create_app(data_dir=None):
 
     @app.get("/")
     def home():
-        contest_id = request.args.get("contest", "")
-        if ID_PATTERN.fullmatch(contest_id):
-            return redirect(url_for("contest_page", contest_id=contest_id), code=303)
-        return render_template("index.html", regions=REGIONS, can_manage=False)
+        return render_template(
+            "index.html",
+            is_admin=False,
+            regions=REGIONS,
+            levels=LEVELS,
+        )
 
     @app.get("/admin/")
     def admin():
-        contest_id = request.args.get("contest", "")
-        if ID_PATTERN.fullmatch(contest_id):
-            return redirect(url_for("contest_page", contest_id=contest_id), code=303)
-        return render_template("index.html", regions=REGIONS, can_manage=True,
-                               csrf_token=session.setdefault("csrf", token_urlsafe(32)))
+        return render_template(
+            "index.html",
+            is_admin=True,
+            csrf_token=session.setdefault("csrf", token_urlsafe(32)), # edit token
+            regions=REGIONS,
+            levels=LEVELS,
+        )
 
     @app.get("/admin/coverage")
     def coverage():
@@ -592,7 +599,6 @@ def create_app(data_dir=None):
         scan["private_backup"] = read_json(data, PRIVATE_PROGRESS_FILE, {"state": "Not started", "events": []})
         return jsonify(scan)
 
-    @app.get("/admin/private-pdfs/<contest_id>")
     @app.get("/admin/statements/<contest_id>")
     def statement_pdf(contest_id):
         if not ID_PATTERN.fullmatch(contest_id):
@@ -607,7 +613,6 @@ def create_app(data_dir=None):
                          as_attachment=request.path.startswith("/admin/private-pdfs/") or request.args.get("download") == "1",
                          max_age=0)
 
-    @app.get("/admin/private-tutorials/<contest_id>")
     @app.get("/admin/tutorials/<contest_id>")
     def tutorial_pdf(contest_id):
         if not ID_PATTERN.fullmatch(contest_id):
@@ -667,7 +672,7 @@ def create_app(data_dir=None):
             if not row.get("area") and row["region"] == "world-finals":
                 row["area"] = "International"
         areas = sorted({row.get("area") or "Unassigned" for row in rows})
-        return jsonify(rows=rows, years=years, areas=areas, tiers=list(REGIONS), level_labels=LEVEL_LABELS, series=catalog["series"],
+        return jsonify(rows=rows, years=years, areas=areas, tiers=list(REGIONS), level_labels=LEVELS, series=catalog["series"],
                        summary=coverage_summary(rows), private_count=len(saved), tutorial_count=len(tutorials))
 
     @app.get("/admin/api/coverage/contests/<contest_id>/statements")
@@ -1037,7 +1042,7 @@ def create_app(data_dir=None):
         entry, statement, path = contest_documents(contest_id)
         problems = titled_problems(contest_id, path)
         return render_template("contest.html", contest=entry, statement=statement,
-                               problems=problems, level_labels=LEVEL_LABELS,
+                               problems=problems, level_labels=LEVELS,
                                has_title_math=any(r"\(" in title for _, title, _, _ in problems))
 
     def get_problem(contest_id, label):

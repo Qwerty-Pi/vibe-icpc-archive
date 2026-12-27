@@ -5,7 +5,7 @@
 
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ICPC </title>
-  {% if can_manage %}<meta name="archive-csrf" content="{{ csrf_token }}">{% endif %}
+  {% if is_admin %}<meta name="archive-csrf" content="{{ csrf_token }}">{% endif %}
   <!-- <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"> -->
   <script src="{{ url_for('static', filename='archive.js') }}" defer></script>
 
@@ -56,8 +56,14 @@
         background-color: color-mix(in srgb, transparent 50%, var(--background-color) 50%);
     }
 
-    input, select {
+    input, select, ::picker(select) {
         font-family: var(--font-family);
+        background: var(--background-color);
+        appearance: base-select;
+    }
+
+    option:hover {
+        background: var(--light-green);
     }
 
     body ::selection {
@@ -118,10 +124,10 @@
 
 </head>
 
-<body data-can-manage="{{ 'true' if can_manage else 'false' }}">
+<body data-can-manage="{{ 'true' if is_admin else 'false' }}">
     <header>
         <a href="/"><img src="{{ url_for('static', filename='logo.png')}}"></a>
-        {% if can_manage %}
+        {% if is_admin %}
             <a class="url-link" href="{{ url_for('agent_jobs') }}">Agent jobs</a>
         {% else %}
             <a class="url-link" href="{{ url_for('admin') }}">
@@ -141,15 +147,21 @@
                 <option value="">All years</option>
                 <!-- populate with JS -->
             </select>
-            <select id="region">
-                <option value="">All levels</option>
-                {% for region, label in regions.items() %}
-                    <option value="{{ region }}">{{ label }}</option>
+            <select id="level">
+                <option value="">All Levels</option>
+                {% for id, text in levels.items() %}
+                    <option value="{{ id }}">
+                        <img class="badge-icon" src="{{ url_for('static', filename='level/' + id + '.svg')}}"/>{{ text }}
+                    </option>
                 {% endfor %}
             </select>
-            <select id="area">
-                <option value="">All regions</option>
-                <!-- populate with JS -->
+            <select id="region">
+                <option value="">All Regions</option>
+                {% for id, text in regions.items() %}
+                    <option value="{{ id }}">
+                        <img class="badge-icon" src="{{ url_for('static', filename='region/' + id + '.svg')}}"/>{{ text }}
+                    </option>
+                {% endfor %}
             </select>
         </div>
         <nav id="catalog-pages" class="catalog-pages" aria-label="Problemset pages" hidden></nav>
@@ -162,7 +174,7 @@
                     <th>Region</th>
                     <th>Level</th>
                     <th>Statement</th>
-                    {% if can_manage %}<th>Actions</th>{% endif %}
+                    {% if is_admin %}<th>Actions</th>{% endif %}
                 </tr>
             </thead>
             <tbody id="contest-rows">
